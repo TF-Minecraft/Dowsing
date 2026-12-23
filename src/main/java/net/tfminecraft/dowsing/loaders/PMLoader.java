@@ -13,7 +13,6 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import net.tfminecraft.dowsing.objects.ProductionMethod;
 
-@SuppressWarnings("deprecation") // Menu identifiers are stored as legacy ItemMeta display-name strings.
 public class PMLoader {
 	static List<ProductionMethod> pms = new ArrayList<ProductionMethod>();
 	public static void clear() {
@@ -25,16 +24,6 @@ public class PMLoader {
 	public static ProductionMethod getByString(String id) {
 		for(ProductionMethod pm : pms) {
 			if(pm.getId().equalsIgnoreCase(id)) return new ProductionMethod(pm);
-		}
-		return null;
-	}
-	public static ProductionMethod getByItemName(String id) {
-		for(ProductionMethod pm : pms) {
-			if(pm.getMenuItem() == null) {
-				Bukkit.getLogger().info("[Dowsing] "+pm.getId()+" has no menu item");
-				continue;
-			}
-			if(pm.getMenuItem().getItemMeta().getDisplayName().equalsIgnoreCase(id)) return new ProductionMethod(pm);
 		}
 		return null;
 	}

@@ -3,6 +3,9 @@ package net.tfminecraft.dowsing.utils;
 import org.apache.commons.lang.WordUtils;
 import org.bukkit.Bukkit;
 
+import net.tfminecraft.dowsing.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+
 public final class ArtifactDropNames {
 
 	private ArtifactDropNames() {}
@@ -28,10 +31,10 @@ public final class ArtifactDropNames {
 	private static String fallback(String path) {
 		String rest = path.substring("magic.".length()).trim();
 		if (rest.isEmpty() || rest.equalsIgnoreCase("artifact")) {
-			return "Random Artifact";
+			return name(null, null);
 		}
 		if (!rest.startsWith("(") || !rest.endsWith(")") || rest.length() < 2) {
-			return "Random Artifact";
+			return name(null, null);
 		}
 		String rarityId = null;
 		String elementId = null;
@@ -51,15 +54,15 @@ public final class ArtifactDropNames {
 		}
 		String rarityName = rarityId == null ? null : WordUtils.capitalize(rarityId.replace('_', ' '));
 		String elementName = elementId == null ? null : WordUtils.capitalize(elementId.replace('_', ' '));
-		if (rarityName != null && elementName != null) {
-			return rarityName + " " + elementName + " Artifact";
+		return name(rarityName, elementName);
+	}
+
+	/** What a drop is called that gives any artifact of a rarity, an element, both or neither. */
+	static String name(String rarity, String element) {
+		if (rarity != null && element != null) {
+			return Texts.plain("artifact.exact", Arg.text("rarity", rarity), Arg.text("element", element));
 		}
-		if (rarityName != null) {
-			return "Random " + rarityName + " Artifact";
-		}
-		if (elementName != null) {
-			return "Random " + elementName + " Artifact";
-		}
-		return "Random Artifact";
+		String kind = rarity != null ? rarity : element;
+		return kind == null ? Texts.plain("artifact.random") : Texts.plain("artifact.random-of", Arg.text("kind", kind));
 	}
 }

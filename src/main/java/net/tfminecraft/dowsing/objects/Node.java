@@ -23,8 +23,10 @@ import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Player;
 
 import dev.lone.itemsadder.api.CustomFurniture;
+import net.kyori.adventure.text.Component;
 import net.tfminecraft.dowsing.Cache;
 import net.tfminecraft.dowsing.DowsingMain;
+import net.tfminecraft.dowsing.Texts;
 import net.tfminecraft.dowsing.managers.NodeManager;
 import net.tfminecraft.dowsing.utils.Database;
 import net.tfminecraft.dowsing.utils.DropPaths;
@@ -36,6 +38,7 @@ import net.tfminecraft.simplefactions.identity.Members;
 import net.tfminecraft.simplefactions.managers.FactionManager;
 import net.tfminecraft.simplefactions.utils.Formatter;
 import net.tfminecraft.simplefactions.utils.Permissions;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public class Node {
 	UUID id;
@@ -61,7 +64,7 @@ public class Node {
 	Map<String, Integer> pendingResult;
 	boolean broken;
 	List<String> addedDrops = new ArrayList<String>();
-	List<String> errors = new ArrayList<String>();
+	List<Component> errors = new ArrayList<>();
 	Map<String, Double> completeDrop = new HashMap<>();
 	Double timeModifier;
 	Integer inputCounter;
@@ -257,10 +260,11 @@ public class Node {
 	public void setNaturalYield(Integer naturalYield) {
 		this.naturalYield = naturalYield;
 	}
-	public List<String> getErrors() {
+	/** Why the node does not run, as lines for its status button. */
+	public List<Component> getErrors() {
 		return errors;
 	}
-	public void setErrors(List<String> errors) {
+	public void setErrors(List<Component> errors) {
 		this.errors = errors;
 	}
 	public Integer getMultiplier() {
@@ -332,11 +336,11 @@ public class Node {
 		if(Permissions.isAdmin(p)) return true;
 		if(!isClaimable()) return false;
 		if(net.tfminecraft.dowsing.utils.ActiveMembers.count(g) < Cache.minMembersForNode){
-			p.sendMessage("§cYou need at least "+Cache.minMembersForNode+" active members in your guild to claim this node!");
+			Texts.send(p, "node.members-needed-to-claim", Arg.text("count", Cache.minMembersForNode));
 			return false;
 		}
 		if(NodeManager.getNodeAmount(g)-NodeManager.getNodeCapacity(g) >= 0 && !block.isSpecial()) {
-			p.sendMessage("§cYour guild has already filled its node capacity!");
+			Texts.send(p, "node.capacity-full");
 			return false;
 		}
 		return true;
@@ -427,7 +431,7 @@ public class Node {
 		if(NodeManager.canHold(this, g)) return;
 		Player p = Members.player(g.getLeader());
 		if(p != null && p.isOnline()) {
-			p.sendMessage("§cYou lost control of the "+block.getResource()+" Node §c!");
+			Texts.send(p, "node.lost", Texts.name("resource", block.getResource()));
 			p.closeInventory();
 		}
 		guild = null;
@@ -436,13 +440,17 @@ public class Node {
 	}
 
 	/** Sends a message to the owning guild's online members. */
-	public void notifyGuild(String message) {
+	public void notifyGuild(String key, Arg... args) {
 		Guild g = resolveGuild();
 		if(g == null) return;
 		for(String member : g.getMembers()) {
 			Player p = Members.player(member);
-			if(p != null) p.sendMessage(message);
+			if(p != null) Texts.send(p, key, args);
 		}
+	}
+
+	private void addError(String key, Arg... args) {
+		this.errors.addAll(Texts.lore(key, args));
 	}
 
 	public void tick() {
@@ -457,17 +465,17 @@ public class Node {
 		this.errors.clear();
 		if(!ng.hasBarrel(this)) {
 			failed = true;
-			this.errors.add("§7No barrel");
+			addError("status.no-barrel");
 		}
 		if(!ng.hasHopper(this)) {
 			failed = true;
-			this.errors.add("§7No hopper");
-			this.errors.add("§7Lacking resources");
+			addError("status.no-hopper");
+			addError("status.no-resources");
 		}
 		if(ng.hasBarrel(this)) {
 			if(!ng.hasInputs(this)) {
 				failed = true;
-				this.errors.add("§7Lacking resources");
+				addError("status.no-resources");
 			}
 		}
 		if(failed) {
@@ -486,12 +494,12 @@ public class Node {
 		this.errors.clear();
 		if(!ng.hasBarrel(this)) {
 			failed = true;
-			this.errors.add("§7No barrel");
+			addError("status.no-barrel");
 		}
 		if(!ng.hasHopper(this)) {
 			failed = true;
-			this.errors.add("§7No hopper");
-			this.errors.add("§7Lacking resources");
+			addError("status.no-hopper");
+			addError("status.no-resources");
 		}
 		if(failed) {
 			if(this.isActive) {
@@ -514,40 +522,42 @@ public class Node {
 		this.errors.clear();
 		if(!ng.hasBarrel(this)) {
 			failed = true;
-			this.errors.add("§7No barrel");
+			addError("status.no-barrel");
 		}
 		if(!ng.hasHopper(this)) {
 			failed = true;
-			this.errors.add("§7No hopper");
-			this.errors.add("§7Lacking resources");
+			addError("status.no-hopper");
+			addError("status.no-resources");
 		}
 		if(ng.hasBarrel(this)) {
 			if(!ng.hasInputs(this)) {
 				failed = true;
-				this.errors.add("§7Lacking resources");
+				addError("status.no-resources");
 			}
 		}
 		if(this.guild == null || this.guild.getBank() == null || this.guild.isBankrupt()) {
 			failed = true;
-			this.errors.add("§7No bank");
+			addError("status.no-bank");
 		}
 		if(this.guild != null && this.guild.getBank() != null) {
 			if(this.guild.isBankrupt() || this.guild.getBank().getWealth() < getDailyUpkeep()) {
 				failed = true;
-				this.errors.add("§7Lacking upkeep");
+				addError("status.no-upkeep");
 			}
 		}
 		if(this.currentType.getBiomes().size() > 0) {
 			String biome = this.loc.getBlock().getBiome().toString();
 			if(!this.currentType.getBiomes().contains(biome)) {
 				failed = true;
-				this.errors.add("§7Wrong biome, change type");
+				addError("status.wrong-biome");
 			}
 		}
 		for(NodeSlot slot : this.currentType.getSlots()) {
 			if(!ng.checkPrerequisite(slot.getActivePm(), this)) {
 				failed = true;
-				this.errors.add("§7"+WordUtils.capitalize(slot.getActivePm().getId().replace("_", " ") +" requires at least "+ WordUtils.capitalize(slot.getActivePm().getPrerequisite().replace("_", " "))));
+				addError("status.method-needed",
+						Arg.text("method", WordUtils.capitalize(slot.getActivePm().getId().replace("_", " "))),
+						Arg.text("needed", WordUtils.capitalize(slot.getActivePm().getPrerequisite().replace("_", " "))));
 			}
 		}
 		if(failed) {
@@ -556,7 +566,7 @@ public class Node {
 		if(this.pendingResult != null && !this.pendingResult.isEmpty()) {
 			// Settle held output before new inputs are taken, so a later refund cannot cancel it.
 			if(!new ItemDropper().dropItems(this)) {
-				this.errors.add("§7Held output cannot be delivered yet");
+				addError("status.output-held");
 				return;
 			}
 		}

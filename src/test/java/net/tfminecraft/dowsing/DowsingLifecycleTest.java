@@ -8,6 +8,7 @@ import java.util.*;
 import net.tfminecraft.dowsing.loaders.*;
 import net.tfminecraft.dowsing.managers.NodeManager;
 import net.tfminecraft.dowsing.objects.Node;
+import net.tfminecraft.dowsing.testsupport.Said;
 import net.tfminecraft.dowsing.utils.Database;
 import net.tfminecraft.simplefactions.guild.income.Ledger;
 import org.bukkit.entity.Player;
@@ -39,7 +40,8 @@ class DowsingLifecycleTest {
             verify(plugin.db).loadGuildCapacity();verify(plugin.db).loadNodes();
             plugin.createFolders();plugin.createConfigs();
             plugin.reloadConfigCommand();
-            Player player=mock(Player.class);plugin.reloadConfigPCommand(player);verify(player,times(2)).sendMessage(org.mockito.ArgumentMatchers.anyString());
+            Player player=mock(Player.class);plugin.reloadConfigPCommand(player);
+            assertEquals(List.of("Reloading plugin...","Reloading complete!"),Said.to(player));
             verify(plugin.configLoader,times(3)).loadConfig(new java.io.File(plugin.getDataFolder(),"config.yml"));
             Node node=mock(Node.class);NodeManager.nodes.add(node);
             plugin.onDisable();verify(plugin.db).saveNodes(NodeManager.nodes);verify(plugin.db).saveGuildCapacity();
@@ -70,6 +72,25 @@ class DowsingLifecycleTest {
             when(plugin.payments().blocked()).thenReturn(true); assertFalse(plugin.nodesReady());
             plugin.tryStartNodes(); managers.verify(NodeManager::requestNodeBenefitSync, times(2));
             plugin.onDisable(); verify(plugin.db,never()).saveNodes(any());
+        }
+    }
+
+    @Test void firstStartWritesTheMessageFilesAndABrokenOneStopsNeitherLoadingNorSaving() throws Exception {
+        try(var configs=mockConstruction(ConfigLoader.class);var pms=mockConstruction(PMLoader.class);var slots=mockConstruction(SlotLoader.class);var types=mockConstruction(TypeLoader.class);var blocks=mockConstruction(BlockLoader.class);var databases=mockConstruction(Database.class);var ledger=mockStatic(Ledger.class);var managers=mockStatic(NodeManager.class)) {
+            DowsingMain plugin=MockBukkit.load(DowsingMain.class);
+            Path file=plugin.getDataFolder().toPath().resolve("messages.yml");
+            assertTrue(Files.exists(file));assertTrue(Files.exists(file.resolveSibling("messages-default.yml")));
+            assertEquals(List.of(),Texts.problems());
+            Player player=mock(Player.class);
+            Files.writeString(file,"node: {created: [}");plugin.reloadConfigPCommand(player);
+            Said.said(player,"messages.yml has");assertFalse(Texts.problems().isEmpty());
+            // The same broken file at a start: the nodes still load, and are saved when the server stops.
+            plugin.onDisable();clearInvocations(plugin.db);plugin.onEnable();
+            assertTrue(plugin.nodesReady());verify(plugin.db).loadNodes();
+            Texts.send(player,"node.created");Said.said(player,"Node created.");
+            plugin.onDisable();verify(plugin.db).saveNodes(NodeManager.nodes);verify(plugin.db).saveGuildCapacity();
+            Files.delete(file);Texts.load(plugin);assertEquals(List.of(),Texts.problems());
+            MockBukkit.getMock().getPluginManager().disablePlugin(plugin);
         }
     }
 }

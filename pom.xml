@@ -19,7 +19,7 @@
         <denareconomy.version>0.3.0</denareconomy.version>
         <magic.version>0.2.0</magic.version>
         <simplefactions.version>4.7.0</simplefactions.version>
-        <tlibs.version>2.4.0</tlibs.version>
+        <tlibs.version>2.9.1</tlibs.version>
     </properties>
 
     <dependencies>

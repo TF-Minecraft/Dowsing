@@ -30,12 +30,16 @@ import org.mockito.MockedStatic;
 import dev.lone.itemsadder.api.CustomStack;
 import net.tfminecraft.dowsing.Cache;
 import net.tfminecraft.dowsing.DowsingMain;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.tfminecraft.dowsing.managers.NodeMenu.Kind;
 import net.tfminecraft.dowsing.objects.Level;
 import net.tfminecraft.dowsing.objects.Node;
 import net.tfminecraft.dowsing.objects.NodeBlock;
 import net.tfminecraft.dowsing.objects.NodeSlot;
 import net.tfminecraft.dowsing.objects.NodeType;
 import net.tfminecraft.dowsing.objects.ProductionMethod;
+import net.tfminecraft.dowsing.testsupport.Said;
 import net.tfminecraft.dowsing.utils.Database;
 import net.tfminecraft.dowsing.utils.ItemCreator;
 import net.tfminecraft.simplefactions.guild.Guild;
@@ -75,9 +79,9 @@ class InventoryManagerTest {
         when(manager.ic.createTypeItemNode(any(), any(), anyBoolean())).thenAnswer(inv -> named(Material.IRON_INGOT, "Mine", List.of("details")));
         when(manager.ic.updateMenuItem(any(), any())).thenAnswer(inv -> ((ProductionMethod) inv.getArgument(1)).getMenuItem());
         when(manager.ic.createNaturalYieldItem(any())).thenAnswer(inv -> named(Material.EMERALD, "Natural yield", List.of()));
-        when(manager.ic.getUpgradeDownGradeFormatted(any(), anyString())).thenReturn(List.of("effects"));
+        when(manager.ic.getUpgradeDownGradeFormatted(any(), anyString())).thenReturn(List.of(Component.text("effects")));
         when(manager.ic.formatTime(anyInt())).thenAnswer(inv -> inv.getArgument(0) + "m");
-        when(manager.ic.getFormattedCost(anyString(), anyInt())).thenAnswer(inv -> "Drop " + inv.getArgument(0));
+        when(manager.ic.getFormattedCost(anyString(), anyInt())).thenAnswer(inv -> List.of(Component.text("Drop " + inv.getArgument(0))));
         node = mock(Node.class); block = mock(NodeBlock.class); type = mock(NodeType.class); slot = mock(NodeSlot.class); method = mock(ProductionMethod.class); guild = mock(Guild.class);
         when(node.getGuild()).thenReturn(guild); when(node.hasGuild()).thenReturn(true); when(node.getLoc()).thenReturn(location);
         when(guild.getId()).thenReturn("guild"); when(guild.getName()).thenReturn("Builders"); when(guild.getLeader()).thenReturn("Leader");
@@ -105,12 +109,12 @@ class InventoryManagerTest {
     @Test
     void nodeViewBuildsItsButtonsAndFillsUnusedSlots() {
         manager.nodeView(player, node); Inventory inventory = player.getOpenInventory().getTopInventory();
-        assertEquals("§7Iron Node", player.getOpenInventory().getTitle()); assertEquals(27, inventory.getSize());
+        assertEquals("Iron Node", Said.plain(player.getOpenInventory().title())); assertChoices(inventory, Kind.NODE, null, null); assertEquals(27, inventory.getSize());
         assertEquals(Material.IRON_INGOT, inventory.getItem(9).getType()); assertEquals(Material.COAL, inventory.getItem(10).getType());
         assertEquals(Material.EMERALD, inventory.getItem(0).getType()); assertEquals(Material.NETHER_STAR, inventory.getItem(24).getType());
-        assertTrue(inventory.getItem(6).getItemMeta().getDisplayName().contains("Transfer Node"));
-        assertEquals("§cDelete Node", inventory.getItem(18).getItemMeta().getDisplayName());
-        assertEquals("§cINACTIVE", inventory.getItem(17).getItemMeta().getDisplayName());
+        assertTrue(Said.name(inventory.getItem(6)).contains("Transfer Node"));
+        assertEquals("Delete Node", Said.name(inventory.getItem(18)));
+        assertEquals("Inactive", Said.name(inventory.getItem(17)));
         for (ItemStack item : inventory.getContents()) assertNotNull(item);
         assertEquals(Material.GRAY_STAINED_GLASS_PANE, inventory.getItem(1).getType());
         verify(manager.ic).updateMenuItem(node, method);
@@ -123,7 +127,7 @@ class InventoryManagerTest {
         manager.nodeView(player, node); Inventory inventory = player.getOpenInventory().getTopInventory();
         for (int index : new int[]{0, 6, 18, 24}) assertEquals(Material.GRAY_STAINED_GLASS_PANE, inventory.getItem(index).getType());
         player.setOp(true); manager.nodeView(player, node);
-        assertEquals("§cDelete Node", player.getOpenInventory().getTopInventory().getItem(18).getItemMeta().getDisplayName());
+        assertEquals("Delete Node", Said.name(player.getOpenInventory().getTopInventory().getItem(18)));
     }
 
     @Test
@@ -132,11 +136,12 @@ class InventoryManagerTest {
         ItemStack alternativeItem = named(Material.DIAMOND, "Advanced", List.of("input")); when(alternative.getMenuItem()).thenReturn(alternativeItem);
         when(slot.getPms()).thenReturn(List.of(method, alternative));
         manager.slotView(player, node, slot); Inventory inventory = player.getOpenInventory().getTopInventory();
-        assertEquals("§7Iron Node: Fuel", player.getOpenInventory().getTitle());
+        assertEquals("Iron Node: Fuel", Said.plain(player.getOpenInventory().title()));
+        assertChoices(inventory, Kind.SLOT, "basic", "advanced");
         ItemMeta current = inventory.getItem(0).getItemMeta();
         assertEquals(1, current.getEnchantLevel(Enchantment.UNBREAKING)); assertTrue(current.hasItemFlag(ItemFlag.HIDE_ENCHANTS));
-        assertTrue(current.getLore().contains("§aCURRENT")); assertFalse(inventory.getItem(1).getItemMeta().hasEnchants());
-        assertEquals("§fBack", inventory.getItem(26).getItemMeta().getDisplayName());
+        assertTrue(Said.lore(inventory.getItem(0)).contains("Current")); assertFalse(inventory.getItem(1).getItemMeta().hasEnchants());
+        assertEquals("Back", Said.name(inventory.getItem(26)));
         assertFalse(method.getMenuItem().getItemMeta().hasEnchants());
         for (ItemStack item : inventory.getContents()) assertNotNull(item);
     }
@@ -150,12 +155,13 @@ class InventoryManagerTest {
             when(db.hasResource(location.getChunk())).thenReturn(true); when(db.getResource(location.getChunk())).thenReturn("iron.3");
         })) {
             manager.typeView(player, node); Inventory inventory = player.getOpenInventory().getTopInventory();
-            assertEquals("§7Iron Node: Type", player.getOpenInventory().getTitle());
-            assertTrue(inventory.getItem(0).getItemMeta().getLore().contains("§2Natural Yield Detected!"));
-            assertTrue(inventory.getItem(0).getItemMeta().getLore().contains("§aCURRENT"));
+            assertEquals("Iron Node: Type", Said.plain(player.getOpenInventory().title()));
+            assertChoices(inventory, Kind.TYPE, "mine", "other");
+            assertTrue(Said.lore(inventory.getItem(0)).contains("Natural yield detected!"));
+            assertTrue(Said.lore(inventory.getItem(0)).contains("Current"));
             assertFalse(inventory.getItem(1).getItemMeta().hasEnchants());
-            assertTrue(inventory.getItem(1).getItemMeta().getLore().contains("§7- Desert"));
-            assertEquals("§fBack", inventory.getItem(26).getItemMeta().getDisplayName());
+            assertTrue(Said.lore(inventory.getItem(1)).contains("■ Desert"));
+            assertEquals("Back", Said.name(inventory.getItem(26)));
             for (ItemStack item : inventory.getContents()) assertNotNull(item);
         }
     }
@@ -165,7 +171,7 @@ class InventoryManagerTest {
         Cache.naturalYieldEnabled = true;
         try (var databases = mockConstruction(Database.class)) {
             manager.typeView(player, node);
-            assertFalse(player.getOpenInventory().getTopInventory().getItem(0).getItemMeta().getLore().contains("§2Natural Yield Detected!"));
+            assertFalse(Said.lore(player.getOpenInventory().getTopInventory().getItem(0)).contains("Natural yield detected!"));
         }
         try (var databases = mockConstruction(Database.class, (db, context) -> when(db.hasResource(any())).thenThrow(new IOException("unavailable")))) {
             manager.typeView(player, node); assertEquals(27, player.getOpenInventory().getTopInventory().getSize());
@@ -177,9 +183,9 @@ class InventoryManagerTest {
     @Test
     void confirmationViewContainsBothChoicesAndSafeFiller() {
         manager.confirmView(player); Inventory inventory = player.getOpenInventory().getTopInventory();
-        assertEquals("§7Confirm Action", player.getOpenInventory().getTitle());
-        assertEquals(Material.GREEN_CONCRETE, inventory.getItem(11).getType()); assertEquals("§aConfirm", inventory.getItem(11).getItemMeta().getDisplayName());
-        assertEquals(Material.RED_CONCRETE, inventory.getItem(15).getType()); assertEquals("§cCancel", inventory.getItem(15).getItemMeta().getDisplayName());
+        assertEquals("Confirm Action", Said.plain(player.getOpenInventory().title())); assertChoices(inventory, Kind.CONFIRM, null, null);
+        assertEquals(Material.GREEN_CONCRETE, inventory.getItem(11).getType()); assertEquals("Confirm", Said.name(inventory.getItem(11)));
+        assertEquals(Material.RED_CONCRETE, inventory.getItem(15).getType()); assertEquals("Cancel", Said.name(inventory.getItem(15)));
         for (ItemStack item : inventory.getContents()) assertNotNull(item);
     }
 
@@ -192,7 +198,7 @@ class InventoryManagerTest {
         when(node.getNaturalYield()).thenReturn(0); when(node.getIsActive()).thenReturn(true);
         manager.updateNodeView(player, node, inventory);
         assertTrue(inventory.getItem(0) == null || inventory.getItem(0).getType() == Material.AIR || inventory.getItem(0).getType() == Material.GRAY_STAINED_GLASS_PANE);
-        assertEquals("§aACTIVE", inventory.getItem(17).getItemMeta().getDisplayName());
+        assertEquals("Active", Said.name(inventory.getItem(17)));
     }
 
     @Test
@@ -206,57 +212,76 @@ class InventoryManagerTest {
 
     @Test
     void ownershipCapacityAndCostItemsDistinguishUnderAtAndOverCapacity() {
-        assertTrue(manager.createGlobe(node).getItemMeta().getLore().contains("§eNodes: §a0/2"));
+        assertTrue(Said.lore(manager.createGlobe(node)).contains("Nodes: 0/2"));
         NodeManager.nodes.add(node); when(node.getCapacity()).thenReturn(1);
-        assertTrue(manager.createGlobe(node).getItemMeta().getLore().contains("§eNodes: 1/1"));
+        assertTrue(Said.lore(manager.createGlobe(node)).contains("Nodes: 1/1"));
         when(node.getCapacity()).thenReturn(0); when(node.getCostIncrease()).thenReturn(1.5);
-        List<String> lore = manager.createGlobe(node).getItemMeta().getLore();
-        assertTrue(lore.contains("§eNodes: §c1/0")); assertTrue(lore.stream().anyMatch(s -> s.contains("50.0%")));
-        assertEquals("§eBelongs to: Builders", manager.createGlobe(node).getItemMeta().getDisplayName());
-        assertTrue(manager.createCapacityButton(node).getItemMeta().getLore().contains("§7Cost: §61250.0d"));
-        assertEquals("§fBack", manager.createBackButton().getItemMeta().getDisplayName());
-        assertTrue(manager.createDeleteButton().getItemMeta().getLore().contains("§7Cannot be undone"));
+        List<String> lore = Said.lore(manager.createGlobe(node));
+        assertTrue(lore.contains("Nodes: 1/0")); assertTrue(lore.stream().anyMatch(s -> s.contains("50.0%")));
+        assertEquals("Belongs to: Builders", Said.name(manager.createGlobe(node)));
+        assertTrue(Said.lore(manager.createCapacityButton(node)).contains("Cost: 1250.0d"));
+        assertEquals("Back", Said.name(manager.createBackButton()));
+        assertTrue(Said.lore(manager.createDeleteButton()).contains("Cannot be undone"));
     }
 
     @Test
     void cycleResultAndStatusItemsExplainEmptyResultsErrorsAndPendingRefunds() {
-        assertTrue(manager.createCycle(node).getItemMeta().getLore().contains("§fNothing"));
+        assertTrue(Said.lore(manager.createCycle(node)).contains("Nothing"));
         when(node.getLastResult()).thenReturn(Map.of("v.STONE", 3));
-        assertTrue(manager.createCycle(node).getItemMeta().getLore().contains("Drop v.STONE(3)"));
-        assertEquals("§cINACTIVE", manager.createStatus(node).getItemMeta().getDisplayName());
-        when(node.getErrors()).thenReturn(List.of("missing barrel"));
-        assertEquals(List.of("missing barrel"), manager.createStatus(node).getItemMeta().getLore());
+        assertTrue(Said.lore(manager.createCycle(node)).contains("Drop v.STONE(3)"));
+        assertEquals("Inactive", Said.name(manager.createStatus(node)));
+        when(node.getErrors()).thenReturn(List.of(Component.text("missing barrel")));
+        assertEquals(List.of("missing barrel"), Said.lore(manager.createStatus(node)));
         when(node.hasPendingRefund()).thenReturn(true); ItemStack retry = manager.createStatus(node);
-        assertEquals("§eRetry Refund", retry.getItemMeta().getDisplayName());
-        assertTrue(retry.getItemMeta().getLore().stream().anyMatch(s -> s.contains("click to retry")));
+        assertEquals("Retry Refund", Said.name(retry));
+        assertTrue(Said.lore(retry).stream().anyMatch(s -> s.contains("click to retry")));
         when(node.getIsActive()).thenReturn(true);
-        double[] efficiencies = {0, 20, 40, 60, 80}; String[] colors = {"§4", "§c", "§e", "§a", "§2"};
+        double[] efficiencies = {0, 20, 40, 60, 80}; NamedTextColor[] colors = {NamedTextColor.DARK_RED, NamedTextColor.RED, NamedTextColor.YELLOW, NamedTextColor.GREEN, NamedTextColor.DARK_GREEN};
         for (int index = 0; index < efficiencies.length; index++) {
             when(node.getEfficiency()).thenReturn(efficiencies[index]);
-            List<String> lore = manager.createStatus(node).getItemMeta().getLore();
-            assertTrue(lore.contains("§7Time until next output: §f30m")); assertTrue(lore.contains("§7Time until next input: §f40m"));
-            assertTrue(lore.get(3).contains(colors[index]));
+            List<String> lore = Said.lore(manager.createStatus(node));
+            assertTrue(lore.contains("Time until next output: 30m")); assertTrue(lore.contains("Time until next input: 40m"));
+            assertTrue(manager.createStatus(node).getItemMeta().lore().get(3).contains(Component.text(String.format("%.2f%%", efficiencies[index]), colors[index]), Component.EQUALS));
         }
     }
 
     @Test
     void upgradeAndDowngradeItemsDescribeCostsRefundsAndBoundaryLevels() {
         when(node.getCostIncrease()).thenReturn(1.5);
-        List<String> upgrade = manager.createUpgrade(node).getItemMeta().getLore();
-        assertTrue(upgrade.contains("§7Upgrade to level 2: §f30.0d")); assertTrue(upgrade.contains("§bClick to Upgrade!")); assertTrue(upgrade.contains("effects"));
-        assertTrue(manager.createDowngrade(node).getItemMeta().getLore().contains("§7Lowest level"));
+        List<String> upgrade = Said.lore(manager.createUpgrade(node));
+        assertTrue(upgrade.contains("Upgrade to level 2: 30.0d")); assertTrue(upgrade.contains("Click to upgrade")); assertTrue(upgrade.contains("effects"));
+        assertTrue(Said.lore(manager.createDowngrade(node)).contains("Lowest level"));
         when(node.getLevel()).thenReturn(2);
-        assertTrue(manager.createUpgrade(node).getItemMeta().getLore().contains("§7Max level"));
-        List<String> downgrade = manager.createDowngrade(node).getItemMeta().getLore();
-        assertTrue(downgrade.contains("§7Refunds: §f16.0d §7(80.0%)")); assertTrue(downgrade.contains("§bClick to Downgrade!"));
+        assertTrue(Said.lore(manager.createUpgrade(node)).contains("Max level"));
+        List<String> downgrade = Said.lore(manager.createDowngrade(node));
+        assertTrue(downgrade.contains("Refunds: 16.0d (80.0%)")); assertTrue(downgrade.contains("Click to downgrade"));
     }
 
     @Test
     void itemHelpersPreserveNamesAndExposeUnavailableItemsAdderDefinitions() {
-        assertEquals("Named", manager.createItemStack(Material.STONE, "Named").getItemMeta().getDisplayName());
+        assertEquals("Named", manager.createItemStack(Material.STONE, Component.text("Named")).getItemMeta().getDisplayName());
         assertEquals(Material.PAPER, manager.getItemsAdderItem("available").getType());
         custom.when(() -> CustomStack.getInstance("missing")).thenReturn(null);
         assertNull(manager.getItemsAdderItem("missing"));
+    }
+
+    @Test
+    void aNodeMenuIsKnownByItsHolder() {
+        Inventory other = mock(Inventory.class), ours = mock(Inventory.class); NodeMenu menu = new NodeMenu(Kind.TYPE, Component.empty());
+        when(ours.getHolder(false)).thenReturn(menu);
+        assertNull(NodeMenu.of(null)); assertNull(NodeMenu.of(other)); assertSame(menu, NodeMenu.of(ours));
+    }
+
+    @Test
+    void choicesStillShowTheirMarksWhenTheServerSilencedTheirOwnLore() {
+        ItemStack bare = named(Material.COAL, "Basic", List.of()); when(method.getMenuItem()).thenReturn(bare);
+        manager.slotView(player, node, slot);
+        assertEquals(List.of("", "Current"), Said.lore(player.getOpenInventory().getTopInventory().getItem(0)));
+    }
+
+    private static void assertChoices(Inventory inventory, Kind kind, String first, String second) {
+        NodeMenu menu = (NodeMenu) inventory.getHolder();
+        assertTrue(menu.is(kind)); assertEquals(first, menu.choice(0)); assertEquals(second, menu.choice(1)); assertNull(menu.choice(26));
     }
 
     private static ItemStack named(Material material, String name, List<String> lore) {

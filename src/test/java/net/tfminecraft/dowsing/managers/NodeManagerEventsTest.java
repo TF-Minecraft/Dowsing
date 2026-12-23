@@ -29,11 +29,11 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
@@ -49,12 +49,14 @@ import net.tfminecraft.dowsing.enums.ConfirmType;
 import net.tfminecraft.dowsing.loaders.BlockLoader;
 import net.tfminecraft.dowsing.loaders.PMLoader;
 import net.tfminecraft.dowsing.loaders.TypeLoader;
+import net.tfminecraft.dowsing.managers.NodeMenu.Kind;
 import net.tfminecraft.dowsing.objects.Level;
 import net.tfminecraft.dowsing.objects.Node;
 import net.tfminecraft.dowsing.objects.NodeBlock;
 import net.tfminecraft.dowsing.objects.NodeSlot;
 import net.tfminecraft.dowsing.objects.NodeType;
 import net.tfminecraft.dowsing.objects.ProductionMethod;
+import net.tfminecraft.dowsing.testsupport.Said;
 import net.tfminecraft.dowsing.utils.NodeEngine;
 import net.tfminecraft.dowsing.utils.NodeToggleLog;
 import net.tfminecraft.simplefactions.guild.Guild;
@@ -86,7 +88,7 @@ class NodeManagerEventsTest {
         verify(event).setCancelled(true);
         NodeManager.nodes.clear(); Node nearby = f.nodeAt(f.location.clone().add(1, 0, 0)); NodeManager.nodes.add(nearby);
         event = f.place(); f.manager.placeVanillaNode(event); verify(event).setCancelled(true);
-        verify(f.player).sendMessage(contains("already a node on this land"));
+        Said.said(f.player, "already a node on this land");
     }
 
     @Test
@@ -94,13 +96,13 @@ class NodeManagerEventsTest {
         BlockPlaceEvent event = f.place();
         f.factions.when(() -> FactionManager.getGuildByMember(f.player)).thenReturn(null);
         f.manager.placeVanillaNode(event); verify(event).setCancelled(true);
-        verify(f.player).sendMessage(contains("need to have a guild"));
+        Said.said(f.player, "need to have a guild");
         f.factions.when(() -> FactionManager.getGuildByMember(f.player)).thenReturn(f.guild);
         Cache.minMembersForNode = 3; event = f.place(); f.manager.placeVanillaNode(event);
-        verify(event).setCancelled(true); verify(f.player).sendMessage(contains("at least 3 active members"));
+        verify(event).setCancelled(true); Said.said(f.player, "at least 3 active members");
         Cache.minMembersForNode = 1; NodeManager.nodes.add(f.nodeAt(f.remoteLocation()));
         event = f.place(); f.manager.placeVanillaNode(event); verify(event).setCancelled(true);
-        verify(f.player).sendMessage(contains("filled its node capacity"));
+        Said.said(f.player, "filled its node capacity");
     }
 
     @Test
@@ -111,7 +113,7 @@ class NodeManagerEventsTest {
             Node created = nodes.constructed().getFirst();
             assertEquals(List.of(created), NodeManager.nodes);
             verify(created).activate(); verify(created).update(); verify(event, never()).setCancelled(true);
-            verify(f.player).sendMessage("Node created");
+            Said.said(f.player, "Node created");
         }
     }
 
@@ -167,7 +169,7 @@ class NodeManagerEventsTest {
     void unclaimedNodesRequireALeaderAndSuccessfulClaimChecks() {
         NodeManager.nodes.add(f.node); when(f.node.isClaimable()).thenReturn(true);
         PlayerInteractEvent event = f.interact(Action.RIGHT_CLICK_BLOCK);
-        f.manager.openNode(event); verify(f.player).sendMessage(contains("Must be a guild leader"));
+        f.manager.openNode(event); Said.said(f.player, "must be a guild leader");
         f.factions.when(() -> FactionManager.getGuildByLeader(f.player)).thenReturn(f.guild);
         f.manager.openNode(event); verify(f.node, never()).setGuild(any());
         when(f.node.canClaim(f.player, f.guild)).thenReturn(true); f.manager.openNode(event);
@@ -182,12 +184,12 @@ class NodeManagerEventsTest {
         assertSame(f.node, f.manager.currentNode.get(f.player));
         when(f.node.hasGuild()).thenReturn(false); f.manager.openNode(event);
         verify(f.node).breakNode(); assertTrue(NodeManager.nodes.isEmpty());
-        verify(f.player).sendMessage(contains("no guild"));
+        Said.said(f.player, "no guild");
     }
 
     @Test
     void unrelatedInventoryClicksAreIgnored() {
-        InventoryClickEvent event = f.click("unrelated", 0); f.manager.currentNode.clear();
+        InventoryClickEvent event = f.click(null, 0); f.manager.currentNode.clear();
         f.manager.invenClick(event); verify(event, never()).setCancelled(true);
         f.manager.currentNode.put(f.player, f.node); f.manager.invenClick(event);
         verify(event, never()).setCancelled(true);
@@ -195,79 +197,82 @@ class NodeManagerEventsTest {
 
     @Test
     void staleMenusCannotActOnRemovedNodes() {
-        InventoryClickEvent event = f.click("§7Confirm Action", 11);
+        InventoryClickEvent event = f.click(Kind.CONFIRM, 11);
         f.manager.confirm.put(f.player, ConfirmType.DEACTIVATE);
         NodeManager.nodes.remove(f.node);
         f.manager.invenClick(event);
-        verify(f.player).closeInventory();
+        verify(f.player).closeInventory(); verify(event).setCancelled(true);
         assertFalse(f.manager.currentNode.containsKey(f.player));
+        // Without a node to act on, the menu's items still cannot be taken.
+        event = f.click(Kind.NODE, 9); f.manager.currentNode.clear(); f.manager.invenClick(event);
+        verify(event).setCancelled(true);
         verify(f.node, never()).deActivate(); verify(f.node, never()).breakNode();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"§7Iron Node", "§7Iron Node: Fuel", "§7Iron Node: Type", "§7Confirm Action"})
-    void everyManagedMenuCancelsBottomInventoryClicksAndRemovesOrphanNodes(String title) {
+    @EnumSource(value = Kind.class, names = {"NODE", "SLOT", "TYPE", "CONFIRM"})
+    void everyManagedMenuCancelsBottomInventoryClicksAndRemovesOrphanNodes(Kind menu) {
         f.manager.currentSlot.put(f.player, f.slot);
-        InventoryClickEvent event = f.click(title, 0); when(event.getClickedInventory()).thenReturn(mock(Inventory.class));
+        InventoryClickEvent event = f.click(menu, 0); when(event.getClickedInventory()).thenReturn(mock(Inventory.class));
         f.manager.invenClick(event); verify(event).setCancelled(true); verify(f.node, never()).breakNode();
         when(f.node.hasGuild()).thenReturn(false);
-        event = f.click(title, 0); f.manager.invenClick(event);
+        event = f.click(menu, 0); f.manager.invenClick(event);
         verify(f.node).breakNode(); verify(f.player).closeInventory(); assertTrue(NodeManager.nodes.isEmpty());
     }
 
     @Test
     void mainMenuRejectsOtherGuildMembersAndLetsAdminsProceed() {
         f.factions.when(() -> FactionManager.getGuildByMember(f.player)).thenReturn(null);
-        f.manager.invenClick(f.click("§7Iron Node", 9));
-        verify(f.player).sendMessage("§cCannot change another guild's node");
+        f.manager.invenClick(f.click(Kind.NODE, 9));
+        Said.said(f.player, "cannot change another guild's node");
         verify(f.lastInventory(), never()).typeView(any(), any());
         when(f.player.hasPermission("dowsing.admin")).thenReturn(true);
-        f.manager.invenClick(f.click("§7Iron Node", 9)); verify(f.lastInventory()).typeView(f.player, f.node);
+        f.manager.invenClick(f.click(Kind.NODE, 9)); verify(f.lastInventory()).typeView(f.player, f.node);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {8, 9, 26, 18, 10})
     void activeNodesRejectMenuChangesThatRequireStopping(int slot) {
         when(f.node.getIsActive()).thenReturn(true);
-        f.manager.invenClick(f.click("§7Iron Node", slot));
-        verify(f.player).sendMessage(startsWith("§cCannot"));
+        f.manager.invenClick(f.click(Kind.NODE, slot));
+        Said.said(f.player, "You cannot");
         verify(f.node, never()).setLevel(any()); verify(f.lastInventory(), never()).typeView(any(), any());
     }
 
     @Test
     void inactiveMainMenuOpensTypeSlotDeletionAndTransferActions() {
-        f.manager.invenClick(f.click("§7Iron Node", 9)); verify(f.lastInventory()).typeView(f.player, f.node);
-        f.manager.invenClick(f.click("§7Iron Node", 10)); verify(f.lastInventory()).slotView(f.player, f.node, f.slot);
+        f.manager.invenClick(f.click(Kind.NODE, 9)); verify(f.lastInventory()).typeView(f.player, f.node);
+        f.manager.invenClick(f.click(Kind.NODE, 10)); verify(f.lastInventory()).slotView(f.player, f.node, f.slot);
         assertSame(f.slot, f.manager.currentSlot.get(f.player));
-        f.manager.invenClick(f.click("§7Iron Node", 18)); assertEquals(ConfirmType.DELETE_NODE, f.manager.confirm.get(f.player));
+        f.manager.invenClick(f.click(Kind.NODE, 18)); assertEquals(ConfirmType.DELETE_NODE, f.manager.confirm.get(f.player));
         verify(f.lastInventory()).confirmView(f.player);
-        f.manager.invenClick(f.click("§7Iron Node", 6)); verify(f.node).setGuild(null);
-        verify(f.player).closeInventory(); verify(f.player).sendMessage("§aNode set as claimable");
-        f.manager.invenClick(f.click("§7Iron Node", 11));
+        f.manager.invenClick(f.click(Kind.NODE, 6)); verify(f.node).setGuild(null);
+        verify(f.player).closeInventory(); Said.said(f.player, "can now be claimed");
+        f.manager.invenClick(f.click(Kind.NODE, 11));
     }
 
     @Test
     void protectedNodesCannotBeDeletedOrTransferredWithoutTheRequiredOverride() {
         when(f.block.isBreakable()).thenReturn(false); when(f.block.isTransferable()).thenReturn(false);
-        f.manager.invenClick(f.click("§7Iron Node", 18)); assertTrue(f.manager.confirm.isEmpty());
-        f.manager.invenClick(f.click("§7Iron Node", 6)); verify(f.node, never()).setGuild(any());
+        f.manager.invenClick(f.click(Kind.NODE, 18)); assertTrue(f.manager.confirm.isEmpty());
+        f.manager.invenClick(f.click(Kind.NODE, 6)); verify(f.node, never()).setGuild(any());
         when(f.player.hasPermission("simplefactions.admin")).thenReturn(true);
-        f.manager.invenClick(f.click("§7Iron Node", 18)); assertEquals(ConfirmType.DELETE_NODE, f.manager.confirm.get(f.player));
+        f.manager.invenClick(f.click(Kind.NODE, 18)); assertEquals(ConfirmType.DELETE_NODE, f.manager.confirm.get(f.player));
     }
 
     @Test
     void statusButtonConfirmsStoppingRetriesRefundsAndReportsActivationOutcome() {
         when(f.node.getIsActive()).thenReturn(true);
-        f.manager.invenClick(f.click("§7Iron Node", 17)); assertEquals(ConfirmType.DEACTIVATE, f.manager.confirm.get(f.player));
+        f.manager.invenClick(f.click(Kind.NODE, 17)); assertEquals(ConfirmType.DEACTIVATE, f.manager.confirm.get(f.player));
         verify(f.lastInventory()).confirmView(f.player);
         when(f.node.getIsActive()).thenReturn(false); when(f.node.hasPendingRefund()).thenReturn(true);
-        f.manager.invenClick(f.click("§7Iron Node", 17)); verify(f.player).sendMessage(contains("Refund still pending"));
+        f.manager.invenClick(f.click(Kind.NODE, 17)); Said.said(f.player, "Refund still pending");
         when(f.node.hasPendingRefund()).thenReturn(true, false);
-        f.manager.invenClick(f.click("§7Iron Node", 17)); verify(f.player).sendMessage(contains("Refund complete"));
+        f.manager.invenClick(f.click(Kind.NODE, 17)); Said.said(f.player, "Refund complete");
         when(f.node.hasPendingRefund()).thenReturn(false);
-        f.manager.invenClick(f.click("§7Iron Node", 17)); verify(f.node).activate();
+        f.manager.invenClick(f.click(Kind.NODE, 17)); verify(f.node).activate();
         doAnswer(inv -> { when(f.node.getIsActive()).thenReturn(true); return null; }).when(f.node).activate();
-        f.manager.invenClick(f.click("§7Iron Node", 17));
+        f.manager.invenClick(f.click(Kind.NODE, 17));
         f.toggles.verify(() -> NodeToggleLog.activated(f.player, f.node));
         verify(f.lastInventory()).updateNodeView(f.player, f.node, f.inventory);
     }
@@ -276,16 +281,16 @@ class NodeManagerEventsTest {
     void capacityPurchasesValidateTheLimitBankAndFundsBeforeCharging() {
         when(f.node.getNodeCapacityCost()).thenReturn(25.0);
         when(f.guild.getBank()).thenReturn(null);
-        f.manager.invenClick(f.click("§7Iron Node", 24)); verify(f.player).sendMessage("§cNo bank");
+        f.manager.invenClick(f.click(Kind.NODE, 24)); Said.said(f.player, "no bank");
         when(f.guild.getBank()).thenReturn(f.bank); when(f.bank.getWealth()).thenReturn(10.0);
-        f.manager.invenClick(f.click("§7Iron Node", 24)); verify(f.player).sendMessage("§cNot enough funds");
+        f.manager.invenClick(f.click(Kind.NODE, 24)); Said.said(f.player, "not have enough funds"); Said.forget();
         when(f.bank.getWealth()).thenReturn(100.0);
-        f.manager.invenClick(f.click("§7Iron Node", 24)); verify(f.payments).change(eq(f.node), eq(f.guild), eq("capacity"), anyInt(), anyInt(), eq(25.0));
+        f.manager.invenClick(f.click(Kind.NODE, 24)); verify(f.payments).change(eq(f.node), eq(f.guild), eq("capacity"), anyInt(), anyInt(), eq(25.0));
         assertEquals(1, NodeManager.getExtraCapacity(f.guild));
         net.tfminecraft.simplefactions.Cache.maxExtraNodeCapacity = 1;
-        InventoryClickEvent event = f.click("§7Iron Node", 24); when(event.getCurrentItem()).thenReturn(new ItemStack(Material.NETHER_STAR));
-        f.manager.invenClick(event); verify(f.player).sendMessage(contains("maximum extra capacity"));
-        f.manager.invenClick(f.click("§7Iron Node", 24)); verify(f.payments, times(1)).change(eq(f.node), eq(f.guild), eq("capacity"), anyInt(), anyInt(), eq(25.0));
+        InventoryClickEvent event = f.click(Kind.NODE, 24); when(event.getCurrentItem()).thenReturn(new ItemStack(Material.NETHER_STAR));
+        f.manager.invenClick(event); Said.said(f.player, "maximum extra capacity");
+        f.manager.invenClick(f.click(Kind.NODE, 24)); verify(f.payments, times(1)).change(eq(f.node), eq(f.guild), eq("capacity"), anyInt(), anyInt(), eq(25.0));
     }
 
     @Test
@@ -294,27 +299,27 @@ class NodeManagerEventsTest {
         net.tfminecraft.simplefactions.Cache.maxExtraNodeCapacity = 2;
         when(f.node.getNodeCapacityCost()).thenReturn(25.0);
         assertEquals(1, NodeManager.getNodeCapacity(f.guild));
-        f.manager.invenClick(f.click("§7Iron Node", 24));
+        f.manager.invenClick(f.click(Kind.NODE, 24));
         assertEquals(2, NodeManager.getNodeCapacity(f.guild));
-        f.manager.invenClick(f.click("§7Iron Node", 24));
+        f.manager.invenClick(f.click(Kind.NODE, 24));
         assertEquals(3, NodeManager.getNodeCapacity(f.guild));
         assertFalse(NodeManager.canPurchaseCapacity(f.guild));
-        f.manager.invenClick(f.click("§7Iron Node", 24));
+        f.manager.invenClick(f.click(Kind.NODE, 24));
         assertEquals(3, NodeManager.getNodeCapacity(f.guild));
         verify(f.payments, times(2)).change(eq(f.node), eq(f.guild), eq("capacity"), anyInt(), anyInt(), eq(25.0));
     }
 
     @Test
     void upgradeAndDowngradeChargeAndRefundTheCorrectLevelAndRefreshTheMenu() {
-        f.manager.invenClick(f.click("§7Iron Node", 8)); verify(f.payments).change(f.node, f.guild, "level", 1, 2, 20.0);
+        f.manager.invenClick(f.click(Kind.NODE, 8)); verify(f.payments).change(f.node, f.guild, "level", 1, 2, 20.0);
         verify(f.node).setLevel(2); verify(f.node).update(); verify(f.lastInventory()).updateNodeView(f.player, f.node, f.inventory);
         when(f.node.getLevel()).thenReturn(2);
-        f.manager.invenClick(f.click("§7Iron Node", 26)); verify(f.payments).change(f.node, f.guild, "level", 2, 1, -16.0); verify(f.node).setLevel(1);
-        f.manager.upgradeNode(f.player, f.node, f.inventory); verify(f.player).sendMessage(contains("already at max level"));
+        f.manager.invenClick(f.click(Kind.NODE, 26)); verify(f.payments).change(f.node, f.guild, "level", 2, 1, -16.0); verify(f.node).setLevel(1);
+        f.manager.upgradeNode(f.player, f.node, f.inventory); Said.said(f.player, "already at the highest level");
         when(f.node.getLevel()).thenReturn(1); f.manager.downgradeNode(f.player, f.node, f.inventory);
-        verify(f.player).sendMessage(contains("cannot go below level 1"));
+        Said.said(f.player, "cannot go below level 1");
         when(f.bank.getWealth()).thenReturn(1.0); f.manager.upgradeNode(f.player, f.node, f.inventory);
-        verify(f.player).sendMessage(contains("does not have enough funds"));
+        Said.said(f.player, "does not have enough funds");
         when(f.node.getLevel()).thenReturn(2); when(f.node.getGuild()).thenReturn(null);
         f.manager.downgradeNode(f.player, f.node, f.inventory); verify(f.payments, times(1)).change(f.node, f.guild, "level", 2, 1, -16.0);
     }
@@ -322,11 +327,11 @@ class NodeManagerEventsTest {
     @Test
     void productionMethodMenuHandlesBackEmptyUnknownAndAlreadySelectedItems() {
         f.manager.currentSlot.put(f.player, f.slot);
-        f.manager.invenClick(f.click("§7Iron Node: Fuel", 26)); verify(f.lastInventory()).nodeView(f.player, f.node);
-        f.manager.invenClick(f.click("§7Iron Node: Fuel", 0));
-        InventoryClickEvent event = f.click("§7Iron Node: Fuel", 0); doReturn(f.item("unknown")).when(event).getCurrentItem();
+        f.manager.invenClick(f.click(Kind.SLOT, 26)); verify(f.lastInventory()).nodeView(f.player, f.node);
+        f.manager.invenClick(f.click(Kind.SLOT, 0));
+        InventoryClickEvent event = f.click(Kind.SLOT, 0); f.choice = "unknown";
         f.manager.invenClick(event); verify(f.slot, never()).setActivePm(any());
-        f.methods.when(() -> PMLoader.getByItemName("unknown")).thenReturn(f.method);
+        f.methods.when(() -> PMLoader.getByString("unknown")).thenReturn(f.method);
         f.manager.invenClick(event); verify(f.slot, never()).setActivePm(any());
     }
 
@@ -335,10 +340,10 @@ class NodeManagerEventsTest {
         f.manager.currentSlot.put(f.player, f.slot);
         ProductionMethod selected = mock(ProductionMethod.class);
         when(selected.getId()).thenReturn("advanced"); when(selected.getPrerequisite()).thenReturn("basic_fuel");
-        f.methods.when(() -> PMLoader.getByItemName("Advanced")).thenReturn(selected);
-        InventoryClickEvent event = f.click("§7Iron Node: Fuel", 0); doReturn(f.item("Advanced")).when(event).getCurrentItem();
+        f.methods.when(() -> PMLoader.getByString("advanced")).thenReturn(selected);
+        InventoryClickEvent event = f.click(Kind.SLOT, 0); f.choice = "advanced";
         try (var engines = mockConstruction(NodeEngine.class)) {
-            f.manager.invenClick(event); verify(f.player).sendMessage(contains("requires at least"));
+            f.manager.invenClick(event); Said.said(f.player, "requires at least");
             verify(f.slot, never()).setActivePm(any());
         }
         try (var engines = mockConstruction(NodeEngine.class, (engine, context) -> when(engine.checkPrerequisite(selected, f.node)).thenReturn(true))) {
@@ -350,17 +355,17 @@ class NodeManagerEventsTest {
 
     @Test
     void typeMenuHandlesBackEmptyUnknownAndCurrentTypesAndChecksBiomes() {
-        f.manager.invenClick(f.click("§7Iron Node: Type", 26)); verify(f.lastInventory()).nodeView(f.player, f.node);
-        f.manager.invenClick(f.click("§7Iron Node: Type", 0));
-        InventoryClickEvent event = f.click("§7Iron Node: Type", 0); doReturn(f.item("Mine")).when(event).getCurrentItem();
+        f.manager.invenClick(f.click(Kind.TYPE, 26)); verify(f.lastInventory()).nodeView(f.player, f.node);
+        f.manager.invenClick(f.click(Kind.TYPE, 0));
+        InventoryClickEvent event = f.click(Kind.TYPE, 0); f.choice = "mine";
         f.manager.invenClick(event); assertTrue(f.manager.confirm.isEmpty());
-        f.types.when(() -> TypeLoader.getByItemName("Mine")).thenReturn(f.type);
+        f.types.when(() -> TypeLoader.getByString("mine")).thenReturn(f.type);
         f.manager.invenClick(event); assertTrue(f.manager.confirm.isEmpty());
         NodeType next = mock(NodeType.class); when(next.getId()).thenReturn("other");
         when(next.getBiomes()).thenReturn(List.of("DESERT", "BADLANDS"));
-        f.types.when(() -> TypeLoader.getByItemName("Mine")).thenReturn(next);
+        f.types.when(() -> TypeLoader.getByString("mine")).thenReturn(next);
         f.manager.invenClick(event); assertTrue(f.manager.confirm.isEmpty());
-        verify(f.player).sendMessage("§f- DESERT"); verify(f.player).sendMessage("§f- BADLANDS");
+        assertEquals(List.of("This node type can only be used in these biomes:", "■ DESERT", "■ BADLANDS"), Said.to(f.player));
         when(next.getBiomes()).thenReturn(List.of("PLAINS")); f.manager.invenClick(event);
         assertEquals(ConfirmType.CHANGE_TYPE, f.manager.confirm.get(f.player));
         assertSame(next, f.manager.currentType.get(f.player)); verify(f.lastInventory()).confirmView(f.player);
@@ -368,11 +373,11 @@ class NodeManagerEventsTest {
 
     @Test
     void confirmationMenusSupportCancelAcceptAndAbsentActions() {
-        f.manager.invenClick(f.click("§7Confirm Action", 11)); verify(f.node, never()).breakNode();
+        f.manager.invenClick(f.click(Kind.CONFIRM, 11)); verify(f.node, never()).breakNode();
         f.manager.confirm.put(f.player, ConfirmType.DELETE_NODE);
-        f.manager.invenClick(f.click("§7Confirm Action", 15)); verify(f.lastInventory()).nodeView(f.player, f.node);
-        f.manager.invenClick(f.click("§7Confirm Action", 0)); verify(f.node, never()).breakNode();
-        f.manager.invenClick(f.click("§7Confirm Action", 11));
+        f.manager.invenClick(f.click(Kind.CONFIRM, 15)); verify(f.lastInventory()).nodeView(f.player, f.node);
+        f.manager.invenClick(f.click(Kind.CONFIRM, 0)); verify(f.node, never()).breakNode();
+        f.manager.invenClick(f.click(Kind.CONFIRM, 11));
         verify(f.node).breakNode(); assertTrue(NodeManager.nodes.isEmpty()); assertFalse(f.manager.confirm.containsKey(f.player));
     }
 
@@ -382,9 +387,9 @@ class NodeManagerEventsTest {
         f.manager.confirm.put(f.player, ConfirmType.DELETE_NODE);
         when(f.node.getIsActive()).thenReturn(reason.equals("active"));
         when(f.node.hasPendingRefund()).thenReturn(reason.equals("refund"));
-        f.manager.invenClick(f.click("§7Confirm Action", 11));
+        f.manager.invenClick(f.click(Kind.CONFIRM, 11));
         verify(f.node, never()).breakNode();
-        f.manager.invenClick(f.click("§7Confirm Action", 15));
+        f.manager.invenClick(f.click(Kind.CONFIRM, 15));
         verify(f.lastInventory()).nodeView(f.player, f.node);
         assertSame(f.node, f.manager.currentNode.get(f.player));
     }
@@ -408,41 +413,41 @@ class NodeManagerEventsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"§7Iron Node: Fuel", "§7Iron Node: Type", "§7Confirm Action"})
-    void staleSubmenusCannotChangeNodesAfterThePlayersGuildMembershipEnds(String title) {
+    @EnumSource(value = Kind.class, names = {"SLOT", "TYPE", "CONFIRM"})
+    void staleSubmenusCannotChangeNodesAfterThePlayersGuildMembershipEnds(Kind menu) {
         f.manager.currentSlot.put(f.player, f.slot); f.manager.confirm.put(f.player, ConfirmType.DELETE_NODE);
         f.factions.when(() -> FactionManager.getGuildByMember(f.player)).thenReturn(null);
-        InventoryClickEvent event = f.click(title, title.equals("§7Confirm Action") ? 11 : 0);
-        doReturn(f.item("Next")).when(event).getCurrentItem();
+        InventoryClickEvent event = f.click(menu, menu == Kind.CONFIRM ? 11 : 0);
+        f.choice = "next";
         ProductionMethod nextMethod = mock(ProductionMethod.class); when(nextMethod.getId()).thenReturn("next");
-        when(nextMethod.getPrerequisite()).thenReturn("none"); f.methods.when(() -> PMLoader.getByItemName("Next")).thenReturn(nextMethod);
+        when(nextMethod.getPrerequisite()).thenReturn("none"); f.methods.when(() -> PMLoader.getByString("next")).thenReturn(nextMethod);
         NodeType nextType = mock(NodeType.class); when(nextType.getId()).thenReturn("next");
-        f.types.when(() -> TypeLoader.getByItemName("Next")).thenReturn(nextType);
+        f.types.when(() -> TypeLoader.getByString("next")).thenReturn(nextType);
         f.manager.invenClick(event);
         verify(f.slot, never()).setActivePm(any()); verify(f.node, never()).breakNode();
         verify(f.lastInventory(), never()).confirmView(any());
-        verify(f.player).sendMessage("§cCannot change another guild's node");
+        Said.said(f.player, "cannot change another guild's node");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"§7Iron Node", "§7Iron Node: Fuel", "§7Iron Node: Type", "§7Confirm Action"})
-    void pendingRefundsPreventChangesFromEveryMenu(String title) {
+    @EnumSource(value = Kind.class, names = {"NODE", "SLOT", "TYPE", "CONFIRM"})
+    void pendingRefundsPreventChangesFromEveryMenu(Kind menu) {
         f.manager.currentSlot.put(f.player, f.slot); f.manager.confirm.put(f.player, ConfirmType.DELETE_NODE);
         when(f.node.hasPendingRefund()).thenReturn(true);
-        f.manager.invenClick(f.click(title, title.equals("§7Confirm Action") ? 11 : 0));
-        verify(f.player).sendMessage(contains("Retry Refund"));
+        f.manager.invenClick(f.click(menu, menu == Kind.CONFIRM ? 11 : 0));
+        Said.said(f.player, "Retry Refund");
         verify(f.node, never()).breakNode(); verify(f.node, never()).setCurrentType(any());
         verify(f.slot, never()).setActivePm(any());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"§7Iron Node: Fuel", "§7Iron Node: Type", "§7Confirm Action"})
-    void foreignGuildViewersCanStillReturnFromOrCancelTheMenu(String title) {
+    @EnumSource(value = Kind.class, names = {"SLOT", "TYPE", "CONFIRM"})
+    void foreignGuildViewersCanStillReturnFromOrCancelTheMenu(Kind menu) {
         f.manager.currentSlot.put(f.player, f.slot); f.manager.confirm.put(f.player, ConfirmType.DELETE_NODE);
         f.factions.when(() -> FactionManager.getGuildByMember(f.player)).thenReturn(null);
-        f.manager.invenClick(f.click(title, title.equals("§7Confirm Action") ? 15 : 26));
+        f.manager.invenClick(f.click(menu, menu == Kind.CONFIRM ? 15 : 26));
         verify(f.lastInventory()).nodeView(f.player, f.node);
-        verify(f.node, never()).breakNode(); verify(f.player, never()).sendMessage(anyString());
+        verify(f.node, never()).breakNode(); Said.nothing(f.player);
     }
 
     @ParameterizedTest
@@ -452,34 +457,34 @@ class NodeManagerEventsTest {
         f.manager.currentSlot.put(f.player, f.slot);
         f.manager.currentType.put(f.player, mock(NodeType.class));
         f.manager.confirm.put(f.player, action.equals("delete") ? ConfirmType.DELETE_NODE : ConfirmType.CHANGE_TYPE);
-        String title = action.equals("method") ? "§7Iron Node: Fuel" : action.equals("type") ? "§7Iron Node: Type" : "§7Confirm Action";
-        InventoryClickEvent event = f.click(title, title.equals("§7Confirm Action") ? 11 : 0);
-        doReturn(f.item("Next")).when(event).getCurrentItem();
+        Kind menu = action.equals("method") ? Kind.SLOT : action.equals("type") ? Kind.TYPE : Kind.CONFIRM;
+        InventoryClickEvent event = f.click(menu, menu == Kind.CONFIRM ? 11 : 0);
+        f.choice = "next";
         ProductionMethod nextMethod = mock(ProductionMethod.class); when(nextMethod.getId()).thenReturn("next");
-        when(nextMethod.getPrerequisite()).thenReturn("none"); f.methods.when(() -> PMLoader.getByItemName("Next")).thenReturn(nextMethod);
+        when(nextMethod.getPrerequisite()).thenReturn("none"); f.methods.when(() -> PMLoader.getByString("next")).thenReturn(nextMethod);
         NodeType nextType = mock(NodeType.class); when(nextType.getId()).thenReturn("next");
-        f.types.when(() -> TypeLoader.getByItemName("Next")).thenReturn(nextType);
+        f.types.when(() -> TypeLoader.getByString("next")).thenReturn(nextType);
         f.manager.invenClick(event);
         verify(f.slot, never()).setActivePm(any()); verify(f.node, never()).breakNode();
         verify(f.node, never()).setCurrentType(any()); verify(f.node, never()).update();
         verify(f.lastInventory(), never()).confirmView(any());
-        verify(f.player).sendMessage(contains("active"));
+        Said.said(f.player, "active");
     }
 
 
     @Test void unavailableRuntimeAndPaymentsNeverMutateNodeState() {
         when(DowsingMain.plugin.nodesReady()).thenReturn(false);
-        InventoryClickEvent click=f.click("§7Iron Node",8);
-        f.manager.invenClick(click); verify(click).setCancelled(true);
+        InventoryClickEvent click=f.click(Kind.NODE,8);
+        f.manager.invenClick(click); verify(click, atLeastOnce()).setCancelled(true);
         verify(f.payments,never()).change(any(),any(),anyString(),anyInt(),anyInt(),anyDouble());
         when(DowsingMain.plugin.nodesReady()).thenReturn(true);
         when(f.payments.change(any(),any(),anyString(),anyInt(),anyInt(),anyDouble())).thenReturn(false);
         f.manager.upgradeNode(f.player,f.node,f.inventory);
         when(f.node.getNodeCapacityCost()).thenReturn(25.0);
-        f.manager.invenClick(f.click("§7Iron Node",24));
+        f.manager.invenClick(f.click(Kind.NODE,24));
         verify(f.node,never()).setLevel(anyInt());
         assertEquals(0,NodeManager.getExtraCapacity(f.guild));
-        verify(f.player,atLeastOnce()).sendMessage(contains("pending or unavailable"));
+        Said.said(f.player, "pending or unavailable");
     }
 
     static final class Fixture implements AutoCloseable {
@@ -576,16 +581,20 @@ class NodeManagerEventsTest {
             PlayerInteractEvent event = mock(PlayerInteractEvent.class); when(event.getClickedBlock()).thenReturn(worldBlock);
             when(event.getAction()).thenReturn(action); when(event.getPlayer()).thenReturn(player); return event;
         }
-        InventoryClickEvent click(String title, int index) {
+        InventoryClickEvent click(Kind kind, int index) {
             manager.currentNode.put(player, node);
             if (!NodeManager.nodes.contains(node)) NodeManager.nodes.add(node);
             InventoryClickEvent event = mock(InventoryClickEvent.class); InventoryView view = mock(InventoryView.class);
-            when(event.getWhoClicked()).thenReturn(player); when(event.getView()).thenReturn(view); when(view.getTitle()).thenReturn(title);
+            when(event.getWhoClicked()).thenReturn(player); when(event.getView()).thenReturn(view); show(inventory, kind);
             when(view.getTopInventory()).thenReturn(inventory); when(event.getClickedInventory()).thenReturn(inventory); when(event.getSlot()).thenReturn(index); return event;
         }
-        ItemStack item(String label) {
-            ItemStack item = mock(ItemStack.class); ItemMeta meta = mock(ItemMeta.class);
-            when(item.getItemMeta()).thenReturn(meta); when(meta.getDisplayName()).thenReturn(label); return item;
+        /** What the clicked slot of a menu offers. */
+        String choice;
+        /** Makes the inventory one of our menus, or someone else's with null. */
+        void show(Inventory inventory, Kind kind) {
+            NodeMenu menu = mock(NodeMenu.class); if (kind != null) when(menu.is(kind)).thenReturn(true);
+            when(menu.choice(anyInt())).thenAnswer(inv -> choice);
+            when(inventory.getHolder(false)).thenReturn(kind == null ? null : menu);
         }
         @Override public void close() throws Exception {
             inventories.close(); toggles.close(); types.close(); methods.close(); blocks.close(); factions.close(); MockBukkit.unmock();

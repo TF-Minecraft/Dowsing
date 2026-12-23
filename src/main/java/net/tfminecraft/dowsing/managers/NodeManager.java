@@ -38,6 +38,7 @@ import dev.lone.itemsadder.api.Events.FurnitureBreakEvent;
 import dev.lone.itemsadder.api.Events.FurniturePlaceSuccessEvent;
 import net.tfminecraft.dowsing.Cache;
 import net.tfminecraft.dowsing.DowsingMain;
+import net.tfminecraft.dowsing.Texts;
 import net.tfminecraft.dowsing.loaders.BlockLoader;
 import net.tfminecraft.dowsing.loaders.PMLoader;
 import net.tfminecraft.dowsing.loaders.TypeLoader;
@@ -59,8 +60,8 @@ import net.tfminecraft.simplefactions.managers.FactionManager;
 import net.tfminecraft.simplefactions.objects.Faction;
 import net.tfminecraft.simplefactions.objects.Modifier;
 import net.tfminecraft.simplefactions.utils.Permissions;
+import net.tfminecraft.tlibs.feedback.Arg;
 
-@SuppressWarnings("deprecation") // Inventory titles and menu identifiers remain legacy strings for compatibility.
 public class NodeManager implements Listener{
 	public static List<Node> nodes = new ArrayList<Node>();
 	public HashMap<Player, Node> currentNode = new HashMap<>();
@@ -306,7 +307,8 @@ public class NodeManager implements Listener{
 									Inventory i = p.getOpenInventory().getTopInventory();
 									if(i == null) continue;
 									if(p.getOpenInventory() == null) continue;
-									if(p.getOpenInventory().getTitle().equalsIgnoreCase("§7"+n.getBlock().getResource()+ " Node")) {
+									NodeMenu menu = NodeMenu.of(i);
+									if(menu != null && menu.is(NodeMenu.Kind.NODE)) {
 										inv.updateNodeView(p, n, i);
 									}
 								}
@@ -663,7 +665,7 @@ public class NodeManager implements Listener{
 		if (!DowsingMain.plugin.nodesReady()) return;
 		if(t != ConfirmType.DEACTIVATE && blockPendingRefund(p, n)) return;
 		if(t != ConfirmType.DEACTIVATE && blockActiveChange(p, n,
-				t == ConfirmType.DELETE_NODE ? "delete node" : "change type")) return;
+				t == ConfirmType.DELETE_NODE ? "change.active-delete" : "change.active-type")) return;
 		if(t.equals(ConfirmType.DEACTIVATE)) {
 			boolean wasActive = n.getIsActive();
 			n.deActivate();
@@ -692,7 +694,7 @@ public class NodeManager implements Listener{
 	}
 	private boolean blockPendingRefund(Player p, Node n) {
 		if(!n.hasPendingRefund()) return false;
-		p.sendMessage("§cRestore the barrel and hopper, then click Retry Refund before changing this node.");
+		Texts.send(p, "refund.needed");
 		return true;
 	}
 	private boolean canManageNode(Player p, Node n) {
@@ -700,13 +702,13 @@ public class NodeManager implements Listener{
 		Guild memberGuild = FactionManager.getGuildByMember(p);
 		Guild owner = n.getGuild();
 		if(memberGuild != null && owner != null && owner.getId().equalsIgnoreCase(memberGuild.getId())) return true;
-		p.sendMessage("§cCannot change another guild's node");
+		Texts.send(p, "change.other-guild");
 		p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 		return false;
 	}
-	private boolean blockActiveChange(Player p, Node n, String action) {
+	private boolean blockActiveChange(Player p, Node n, String refusal) {
 		if(!n.getIsActive()) return false;
-		p.sendMessage("§cCannot "+action+" while node is active");
+		Texts.send(p, refusal);
 		p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 		return true;
 	}
@@ -749,29 +751,29 @@ public class NodeManager implements Listener{
 		for(Node node : nodes) {
 			// Compared by position, so placing a node does not load every other node's chunk.
 			if(java.util.Objects.equals(NodeChunk.of(node), NodeChunk.at(loc))) {
-				p.sendMessage("§cThere is already a node on this land!");
+				Texts.send(p, "node.land-taken");
 				e.setCancelled(true);
 				return;
 			}
 		}
 		Guild g = FactionManager.getGuildByMember(p);
 		if(g == null) {
-			p.sendMessage("§cYou need to have a guild to use nodes!");
+			Texts.send(p, "node.guild-needed");
 			e.setCancelled(true);
 			return;
 		}
 		if(net.tfminecraft.dowsing.utils.ActiveMembers.count(g) < Cache.minMembersForNode && !b.isSpecial()){
-			p.sendMessage("§cYou need at least "+Cache.minMembersForNode+" active members in your guild to have a node!");
+			Texts.send(p, "node.members-needed", Arg.text("count", Cache.minMembersForNode));
 			e.setCancelled(true);
 			return;
 		}
 		if(getNodeAmount(g)-getNodeCapacity(g) >= 0 && !b.isSpecial()) {
-			p.sendMessage("§cYour guild has already filled its node capacity!");
+			Texts.send(p, "node.capacity-full");
 			e.setCancelled(true);
 			return;
 		}
 		Node n = new Node(loc, g, b);
-		p.sendMessage("Node created");
+		Texts.send(p, "node.created");
 		p.getLocation().getWorld().playSound(n.getLoc(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
 		nodes.add(n);
 		n.activate();
@@ -814,12 +816,12 @@ public class NodeManager implements Listener{
 		if(n.isClaimable()){
 			Guild g = FactionManager.getGuildByLeader(p);
 			if(g == null) {
-				p.sendMessage("§cMust be a guild leader to claim an unclaimed node!");
+				Texts.send(p, "node.leader-needed");
 				p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 				return;
 			}
 			if(!n.canClaim(p, g)) return;
-			p.sendMessage("§aClaimed Node");
+			Texts.send(p, "node.claimed");
 			n.setGuild(g);
 			p.getLocation().getWorld().playSound(n.getLoc(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
 			n.update();
@@ -829,7 +831,7 @@ public class NodeManager implements Listener{
 			return;
 		}
 		if(!n.hasGuild()) {
-			p.sendMessage("§cNode had no guild and so it broke");
+			Texts.send(p, "node.broke");
 			n.breakNode();
 			nodes.remove(n);
 			return;
@@ -840,6 +842,9 @@ public class NodeManager implements Listener{
 	}
 	@EventHandler
 	public void invenClick(InventoryClickEvent e) {
+		NodeMenu menu = NodeMenu.of(e.getView().getTopInventory());
+		// Whatever happens below, the items of our own menus can never be taken.
+		if (menu != null) e.setCancelled(true);
 		if (!DowsingMain.plugin.nodesReady()) {
 			if (currentNode.containsKey(e.getWhoClicked())) e.setCancelled(true);
 			return;
@@ -853,9 +858,9 @@ public class NodeManager implements Listener{
 			p.closeInventory();
 			return;
 		}
+		if(menu == null) return;
 		InventoryManager inv = new InventoryManager();
-		if(e.getView().getTitle().equalsIgnoreCase("§7"+n.getBlock().getResource()+ " Node")) {
-			e.setCancelled(true);
+		if(menu.is(NodeMenu.Kind.NODE)) {
 			if(e.getClickedInventory() != e.getView().getTopInventory()) return;
 			if(!n.hasGuild()) {
 				n.breakNode();
@@ -868,14 +873,14 @@ public class NodeManager implements Listener{
 			if(e.getSlot() != 17 && blockPendingRefund(p, n)) return;
 			if(e.getSlot() == 8) {
 				if(n.getIsActive()) {
-					p.sendMessage("§cCannot upgrade while node is active");
+					Texts.send(p, "change.active-upgrade");
 					p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 					return;
 				}
 				upgradeNode(p, n, e.getClickedInventory());
 			} else if(e.getSlot() == 9) {
 				if(n.getIsActive()) {
-					p.sendMessage("§cCannot change type while node is active");
+					Texts.send(p, "change.active-type");
 					p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 					return;
 				}
@@ -887,14 +892,14 @@ public class NodeManager implements Listener{
 				} else {
 					ItemStack current = e.getCurrentItem();
 					if(current != null && current.getType().equals(Material.NETHER_STAR)) {
-						p.sendMessage("§cAlready purchased the maximum extra capacity");
+						Texts.send(p, "money.capacity-maxed");
 						p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 						return;
 					}
 				}
 			} else if(e.getSlot() == 26) {
 				if(n.getIsActive()) {
-					p.sendMessage("§cCannot downgrade while node is active");
+					Texts.send(p, "change.active-downgrade");
 					p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 					return;
 				}
@@ -905,9 +910,7 @@ public class NodeManager implements Listener{
 					inv.confirmView(p);
 				} else if(n.hasPendingRefund()) {
 					n.deActivate();
-					p.sendMessage(n.hasPendingRefund()
-							? "§cRefund still pending. Restore the barrel and hopper, then retry."
-							: "§aRefund complete. The node remains inactive.");
+					Texts.send(p, n.hasPendingRefund() ? "refund.pending" : "refund.done");
 				} else {
 					n.activate();
 					if(n.getIsActive()) {
@@ -925,7 +928,7 @@ public class NodeManager implements Listener{
 			} else if(e.getSlot() == 18) {
 				if(!(n.getBlock().isBreakable() || Permissions.isAdmin(p))) return;
 				if(n.getIsActive()) {
-					p.sendMessage("§cCannot delete node while active");
+					Texts.send(p, "change.active-delete");
 					p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 					return;
 				}
@@ -935,7 +938,7 @@ public class NodeManager implements Listener{
 			} else if(e.getSlot() == 6) {
 				if(!n.getBlock().isTransferable()) return;
 				n.setGuild(null);
-				p.sendMessage("§aNode set as claimable");
+				Texts.send(p, "node.set-claimable");
 				p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
 				requestNodeBenefitSync();
 				p.closeInventory();
@@ -943,7 +946,7 @@ public class NodeManager implements Listener{
 				for(NodeSlot slot : n.getCurrentType().getSlots()) {
 					if(slot.getSlot().equals(e.getSlot())) {
 						if(n.getIsActive()) {
-							p.sendMessage("§cCannot change production methods while node is active");
+							Texts.send(p, "change.active-method");
 							p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 							return;
 						}
@@ -953,8 +956,7 @@ public class NodeManager implements Listener{
 					}
 				}
 			}
-		} else if(currentSlot.get(p) != null && e.getView().getTitle().equalsIgnoreCase("§7"+n.getBlock().getResource()+" Node: "+WordUtils.capitalize(currentSlot.get(p).getId().replace("_", " ")))) {
-			e.setCancelled(true);
+		} else if(menu.is(NodeMenu.Kind.SLOT)) {
 			if(e.getClickedInventory() != e.getView().getTopInventory()) return;
 			if(e.getSlot() != 26 && blockPendingRefund(p, n)) return;
 			if(!n.hasGuild()) {
@@ -970,17 +972,17 @@ public class NodeManager implements Listener{
 				return;
 			}
 			NodeSlot slot = currentSlot.get(p);
-			if(!canManageNode(p, n)) return;
-			if(blockActiveChange(p, n, "change production methods")) return;
-			ItemStack i = e.getCurrentItem();
-			if(i == null) return;
-			ProductionMethod pm = PMLoader.getByItemName(i.getItemMeta().getDisplayName());
+			if(slot == null || !canManageNode(p, n)) return;
+			if(blockActiveChange(p, n, "change.active-method")) return;
+			String choice = menu.choice(e.getSlot());
+			if(choice == null) return;
+			ProductionMethod pm = PMLoader.getByString(choice);
 			if(pm == null) return;
 			if(pm.getId().equalsIgnoreCase(slot.getActivePm().getId())) return;
 			if(!pm.getPrerequisite().equalsIgnoreCase("none")){
 				NodeEngine ng = new NodeEngine();
 				if(!ng.checkPrerequisite(pm, n)) {
-					p.sendMessage("§cThis production method requires at least "+WordUtils.capitalize(pm.getPrerequisite().replace("_", " ")));
+					Texts.send(p, "change.method-needed", Arg.text("method", WordUtils.capitalize(pm.getPrerequisite().replace("_", " "))));
 					p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 					return;
 				}
@@ -992,8 +994,7 @@ public class NodeManager implements Listener{
 			requestNodeBenefitSync();
 			inv.nodeView(p, n);
 			currentNode.put(p, n);
-		} else if(e.getView().getTitle().equalsIgnoreCase("§7"+n.getBlock().getResource()+" Node: Type")) {
-			e.setCancelled(true);
+		} else if(menu.is(NodeMenu.Kind.TYPE)) {
 			if(e.getClickedInventory() != e.getView().getTopInventory()) return;
 			if(e.getSlot() != 26 && blockPendingRefund(p, n)) return;
 			if(!n.hasGuild()) {
@@ -1009,18 +1010,18 @@ public class NodeManager implements Listener{
 				return;
 			}
 			if(!canManageNode(p, n)) return;
-			if(blockActiveChange(p, n, "change type")) return;
-			ItemStack i = e.getCurrentItem();
-			if(i == null) return;
-			NodeType t = TypeLoader.getByItemName(i.getItemMeta().getDisplayName());
+			if(blockActiveChange(p, n, "change.active-type")) return;
+			String choice = menu.choice(e.getSlot());
+			if(choice == null) return;
+			NodeType t = TypeLoader.getByString(choice);
 			if(t == null) return;
 			if(t.getId().equalsIgnoreCase(n.getCurrentType().getId())) return;
 			if(t.getBiomes().size() > 0) {
 				String biome = n.getLoc().getBlock().getBiome().toString();
 				if(!t.getBiomes().contains(biome)) {
-					p.sendMessage("§cThis node type can only be used in these biomes:");
+					Texts.send(p, "change.wrong-biome");
 					for(String s : t.getBiomes()) {
-						p.sendMessage("§f- "+WordUtils.capitalize(s.replace("_", " ")));
+						Texts.send(p, "change.biome", Arg.text("biome", WordUtils.capitalize(s.replace("_", " "))));
 					}
 					p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 					return;
@@ -1029,8 +1030,7 @@ public class NodeManager implements Listener{
 			confirm.put(p, ConfirmType.CHANGE_TYPE);
 			currentType.put(p, t);
 			inv.confirmView(p);
-		} else if(e.getView().getTitle().equalsIgnoreCase("§7Confirm Action")) {
-			e.setCancelled(true);
+		} else {
 			if(e.getClickedInventory() != e.getView().getTopInventory()) return;
 			if(!n.hasGuild()) {
 				n.breakNode();
@@ -1052,20 +1052,20 @@ public class NodeManager implements Listener{
 	private void purchaseCapacity(Player p, Guild g, Node n, Inventory i) {
 		double cost = n.getNodeCapacityCost();
 		if(g.getBank() == null) {
-			p.sendMessage("§cNo bank");
+			Texts.send(p, "money.no-bank");
 			p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 			return;
 		}
 		if(g.isBankrupt() || g.getBank().getWealth() < cost) {
-			p.sendMessage("§cNot enough funds");
+			Texts.send(p, "money.not-enough");
 			p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 			return;
 		}
 		if (!payments().change(n, g, "capacity", getExtraCapacity(g), getExtraCapacity(g)+1, cost)) {
-			p.sendMessage("§cNode payment is pending or unavailable. Try again shortly.");
+			Texts.send(p, "money.pending");
 			return;
 		}
-		p.sendMessage("§aPurchased +1 Capacity");
+		Texts.send(p, "money.capacity-bought");
 		p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
 		InventoryManager inv = new InventoryManager();
 		inv.updateNodeView(p, n, i);
@@ -1073,7 +1073,7 @@ public class NodeManager implements Listener{
 	}
 	public void upgradeNode(Player p, Node n, Inventory i) {
 		if(n.getLevel() >= n.getCurrentType().getLevels().size()) {
-			p.sendMessage("§cNode is already at max level");
+			Texts.send(p, "money.max-level");
 			p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 			return;
 		}
@@ -1081,13 +1081,13 @@ public class NodeManager implements Listener{
 		Guild g = n.getGuild();
 		Double cost = newLvl.getCost()*n.getCostIncrease();
 		if(g == null || g.getBank() == null || g.isBankrupt() || g.getBank().getWealth() < cost) {
-			p.sendMessage("§cGuild bank does not have enough funds");
+			Texts.send(p, "money.not-enough");
 			p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 			return;
 		}
 		p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
 		if (!payments().change(n, g, "level", n.getLevel(), n.getLevel()+1, cost)) {
-			p.sendMessage("§cNode payment is pending or unavailable. Try again shortly.");
+			Texts.send(p, "money.pending");
 			return;
 		}
 		InventoryManager inv = new InventoryManager();
@@ -1097,7 +1097,7 @@ public class NodeManager implements Listener{
 	}
 	public void downgradeNode(Player p, Node n, Inventory i) {
 		if(n.getLevel() == 1) {
-			p.sendMessage("§cNode cannot go below level 1");
+			Texts.send(p, "money.lowest-level");
 			p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 			return;
 		}
@@ -1105,7 +1105,7 @@ public class NodeManager implements Listener{
 		Double refund = lvl.getCost()*Cache.refundPercentage;
 		if(n.getGuild() == null || n.getGuild().getBank() == null ||
 				!payments().change(n, n.getGuild(), "level", n.getLevel(), n.getLevel()-1, -refund)) {
-			p.sendMessage("§cNode payment is pending or unavailable. Try again shortly.");
+			Texts.send(p, "money.pending");
 			return;
 		}
 		p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);

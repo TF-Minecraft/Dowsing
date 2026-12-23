@@ -1,5 +1,8 @@
 package net.tfminecraft.dowsing.objects;
 
+import net.kyori.adventure.text.Component;
+import net.tfminecraft.dowsing.testsupport.Said;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -40,7 +43,7 @@ class NodeProductionTest {
 
     @Test
     void successfulInputConsumesOneBatchWithoutChangingActivation() {
-        Node node = f.owned(); node.setIsActive(true); node.getErrors().add("stale");
+        Node node = f.owned(); node.setIsActive(true); node.getErrors().add(Component.text("stale"));
         try (var engines = engines(true, true, true, true, true)) {
             node.input();
             assertTrue(node.getErrors().isEmpty()); assertTrue(node.getIsActive());
@@ -55,7 +58,7 @@ class NodeProductionTest {
         try (var engines = engines(false, false, false, true, false)) {
             node.input();
             assertFalse(node.getIsActive());
-            assertEquals(List.of("§7No barrel", "§7No hopper", "§7Lacking resources"), node.getErrors());
+            assertEquals(List.of("No barrel", "No hopper", "Lacking resources"), Said.plain(node.getErrors()));
             verify(engines.constructed().getFirst(), never()).takeInputs(any());
         }
     }
@@ -65,14 +68,14 @@ class NodeProductionTest {
         Node node = f.owned();
         try (var engines = engines(true, true, false, true, false)) {
             node.input();
-            assertFalse(node.getIsActive()); assertEquals(List.of("§7Lacking resources"), node.getErrors());
+            assertFalse(node.getIsActive()); assertEquals(List.of("Lacking resources"), Said.plain(node.getErrors()));
             verify(engines.constructed().getFirst(), never()).takeInputs(any());
         }
     }
 
     @Test
     void refundsDelegateOnlyWhenTheEquipmentCanAcceptThem() {
-        Node node = f.owned(); node.setInputCounter(2); node.getErrors().add("stale");
+        Node node = f.owned(); node.setInputCounter(2); node.getErrors().add(Component.text("stale"));
         try (var engines = engines(true, true, true, true, true)) {
             node.refund();
             assertEquals(1, node.getInputCounter()); assertTrue(node.getErrors().isEmpty());
@@ -82,7 +85,7 @@ class NodeProductionTest {
         try (var engines = engines(false, false, true, true, false)) {
             node.refund();
             assertFalse(node.getIsActive()); assertEquals(1, node.getInputCounter());
-            assertEquals(List.of("§7No barrel", "§7No hopper", "§7Lacking resources"), node.getErrors());
+            assertEquals(List.of("No barrel", "No hopper", "Lacking resources"), Said.plain(node.getErrors()));
             for (NodeEngine engine : engines.constructed()) verify(engine, never()).refund(any());
         }
     }
@@ -90,7 +93,7 @@ class NodeProductionTest {
     @Test
     void successfulActivationResetsTheCycleConsumesInputsAndClearsOldErrors() {
         Node node = f.owned(); node.setModifiedTime(25); node.setTimeLeft(3); node.setCycleTime(59);
-        node.getErrors().add("stale");
+        node.getErrors().add(Component.text("stale"));
         when(f.type.getBiomes()).thenReturn(List.of("PLAINS"));
         NodeSlot slot = slot(); when(f.type.getSlots()).thenReturn(List.of(slot));
         try (var engines = engines(true, true, true, true, true)) {
@@ -112,7 +115,7 @@ class NodeProductionTest {
                      .thenAnswer(inv -> { boolean wasBlocked = blocked[0]; blocked[0] = false; return !wasBlocked; }))) {
             node.activate();
             assertFalse(node.getIsActive());
-            assertEquals(List.of("§7Held output cannot be delivered yet"), node.getErrors());
+            assertEquals(List.of("Held output cannot be delivered yet"), Said.plain(node.getErrors()));
             assertEquals(Map.of("v.STONE", 3), node.getPendingResult());
             for (NodeEngine engine : engines.constructed()) verify(engine, never()).takeInputs(any());
             node.activate();
@@ -148,8 +151,8 @@ class NodeProductionTest {
         try (var engines = engines(false, false, false, false, false)) {
             node.activate();
             assertFalse(node.getIsActive());
-            assertTrue(node.getErrors().containsAll(List.of("§7No barrel", "§7No hopper", "§7No bank", "§7Wrong biome, change type")));
-            assertTrue(node.getErrors().stream().anyMatch(s -> s.contains("Requires At Least")));
+            assertTrue(Said.plain(node.getErrors()).containsAll(List.of("No barrel", "No hopper", "No bank", "Wrong biome, change type")));
+            assertTrue(Said.plain(node.getErrors()).stream().anyMatch(s -> s.contains("requires at least")));
             verify(engines.constructed().getFirst(), never()).takeInputs(any());
         }
     }
@@ -161,13 +164,13 @@ class NodeProductionTest {
         try (var engines = engines(true, true, false, true, false)) {
             node.activate();
             assertFalse(node.getIsActive());
-            assertEquals(List.of("§7Lacking resources", "§7Lacking upkeep"), node.getErrors());
+            assertEquals(List.of("Lacking resources", "Lacking upkeep"), Said.plain(node.getErrors()));
         }
         when(f.guild.isBankrupt()).thenReturn(true);
         try (var engines = engines(true, true, true, true, false)) {
             node.activate();
             assertFalse(node.getIsActive());
-            assertEquals(List.of("§7No bank", "§7Lacking upkeep"), node.getErrors());
+            assertEquals(List.of("No bank", "Lacking upkeep"), Said.plain(node.getErrors()));
         }
     }
 

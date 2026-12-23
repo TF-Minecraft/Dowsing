@@ -24,6 +24,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.Hopper;
 import org.bukkit.entity.Item;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
@@ -32,9 +33,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import net.tfminecraft.dowsing.objects.Node;
+import net.tfminecraft.dowsing.Texts;
 import net.tfminecraft.dowsing.objects.NodeBlock;
+import net.tfminecraft.dowsing.testsupport.Said;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 class ItemDropperTest {
+	private final Player member = mock(Player.class);
 	Set<String> logged;
 	Set<String> previousLogged;
 
@@ -170,7 +175,7 @@ class ItemDropperTest {
 		verify(world, never()).dropItem(any(Location.class), any(ItemStack.class));
 		verify(world).playSound(new Location(world, 4.5, 62, 7.5), Sound.ENTITY_ITEM_PICKUP, 0.5f, 1f);
 		verify(node).setLastResult(Map.of("v.STONE", 3)); verify(node).update();
-		verify(node, never()).notifyGuild(anyString());
+		verify(node, never()).notifyGuild(anyString(), any(Arg[].class));
 		assertEquals(new Location(world, 4, 60, 7), origin);
 	}
 
@@ -199,8 +204,8 @@ class ItemDropperTest {
 		verify(world, times(2)).playSound(top, Sound.ENTITY_ITEM_PICKUP, 0.5f, 1f);
 		verify(node).setPendingResult(null); verify(node).setLastResult(Map.of("v.STONE", 3));
 		assertEquals(List.of("[Dowsing] Node " + node.getId() + " spilled 2 items past its full hopper at 4, 61, 7"), warnings);
-		verify(node).notifyGuild("§cThe hopper on your Iron node at 4, 61, 7 is full. 2 items spilled on top of it and may be lost.");
-		verify(node).notifyGuild("§7Have the hopper feed into a chest or barrel so the output has room.");
+		assertEquals(List.of("The hopper on your Iron node at 4, 61, 7 is full. 2 items spilled on top of it and may be lost.",
+				"Have the hopper feed into a chest or barrel so the output has room."), Said.to(member));
 	}
 
 	@Test
@@ -228,7 +233,7 @@ class ItemDropperTest {
 		verify(copy, times(7)).setAmount(2); verify(copy, never()).setAmount(99);
 		verify(world).dropItem(new Location(world, 4.5, 62, 7.5), copy);
 		verify(node).setPendingResult(null); verify(node).setLastResult(held);
-		verify(node).notifyGuild(contains("2 items spilled"));
+		Said.said(member, "2 items spilled");
 	}
 
 	@Test
@@ -262,7 +267,7 @@ class ItemDropperTest {
 		assertTrue(new ItemDropper(path -> template, message -> {}).dropItems(node));
 		// Only the spilled item's own drop sound plays.
 		verify(world, times(1)).playSound(any(Location.class), any(Sound.class), anyFloat(), anyFloat());
-		verify(node).notifyGuild(contains("1 item spilled"));
+		Said.said(member, "1 item spilled");
 	}
 
 	@Test
@@ -324,7 +329,13 @@ class ItemDropperTest {
 	}
 
 	private Node nodeAt(Location location, Map<String, Double> drops, int yield) {
-		Node node = mock(Node.class); when(node.getId()).thenReturn(UUID.randomUUID());
+		Node node = mock(Node.class);
+		doAnswer(call -> {
+			Object[] args = call.getArguments();
+			Texts.send(member, call.getArgument(0), java.util.Arrays.copyOfRange(args, 1, args.length, Arg[].class));
+			return null;
+		}).when(node).notifyGuild(anyString(), any(Arg[].class));
+		when(node.getId()).thenReturn(UUID.randomUUID());
 		NodeBlock block = mock(NodeBlock.class); when(block.getResource()).thenReturn("Iron");
 		when(node.getBlock()).thenReturn(block);
 		when(node.getLoc()).thenReturn(location); when(node.getCompleteDrop()).thenReturn(drops); when(node.getYield()).thenReturn(yield);
