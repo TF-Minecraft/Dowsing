@@ -7,6 +7,7 @@ import java.nio.file.*;
 import java.util.*;
 import net.tfminecraft.dowsing.loaders.*;
 import net.tfminecraft.dowsing.managers.NodeManager;
+import net.tfminecraft.dowsing.managers.NodeMenu;
 import net.tfminecraft.dowsing.objects.Node;
 import net.tfminecraft.dowsing.testsupport.Said;
 import net.tfminecraft.dowsing.utils.Database;
@@ -39,7 +40,11 @@ class DowsingLifecycleTest {
             for(String name:List.of("config.yml","production_methods.yml","slots.yml","types.yml","blocks.yml"))assertTrue(Files.exists(plugin.getDataFolder().toPath().resolve(name)));
             verify(plugin.db).loadGuildCapacity();verify(plugin.db).loadNodes();
             plugin.createFolders();plugin.createConfigs();
-            plugin.reloadConfigCommand();
+            try(var menus=mockStatic(NodeMenu.class)) {
+                // Closed while the old types and methods are still there.
+                menus.when(NodeMenu::closeAll).thenAnswer(call->{verify(plugin.configLoader,times(1)).loadConfig(any());return null;});
+                plugin.reloadConfigCommand();menus.verify(NodeMenu::closeAll);
+            }
             Player player=mock(Player.class);plugin.reloadConfigPCommand(player);
             assertEquals(List.of("Reloading plugin...","Reloading complete!"),Said.to(player));
             verify(plugin.configLoader,times(3)).loadConfig(new java.io.File(plugin.getDataFolder(),"config.yml"));

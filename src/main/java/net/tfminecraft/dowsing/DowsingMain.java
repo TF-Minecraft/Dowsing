@@ -16,6 +16,7 @@ import net.tfminecraft.dowsing.loaders.SlotLoader;
 import net.tfminecraft.dowsing.loaders.TypeLoader;
 import net.tfminecraft.dowsing.managers.CommandManager;
 import net.tfminecraft.dowsing.managers.NodeManager;
+import net.tfminecraft.dowsing.managers.NodeMenu;
 import net.tfminecraft.dowsing.managers.ResourceManager;
 import net.tfminecraft.dowsing.objects.Node;
 import net.tfminecraft.dowsing.utils.Database;
@@ -142,6 +143,7 @@ public class DowsingMain extends JavaPlugin implements Listener {
 	public void reloadConfigCommand() {
 		Texts.reload();
 		if (!nodesReady()) return;
+		NodeMenu.closeAll();
 		nodeManager.cacheNodes();
 		ItemCreator.clearInvalidPathWarnings();
 		BlockLoader.clear();

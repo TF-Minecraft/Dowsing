@@ -12,9 +12,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -270,6 +272,20 @@ class InventoryManagerTest {
         Inventory other = mock(Inventory.class), ours = mock(Inventory.class); NodeMenu menu = new NodeMenu(Kind.TYPE, Component.empty());
         when(ours.getHolder(false)).thenReturn(menu);
         assertNull(NodeMenu.of(null)); assertNull(NodeMenu.of(other)); assertSame(menu, NodeMenu.of(ours));
+    }
+
+    @Test
+    void closingAllMenusLeavesOtherWindowsOpen() {
+        Inventory other = mock(Inventory.class), ours = mock(Inventory.class); NodeMenu menu = new NodeMenu(Kind.TYPE, Component.empty());
+        when(ours.getHolder(false)).thenReturn(menu);
+        Player choosing = mock(Player.class, RETURNS_DEEP_STUBS), crafting = mock(Player.class, RETURNS_DEEP_STUBS);
+        when(choosing.getOpenInventory().getTopInventory()).thenReturn(ours);
+        when(crafting.getOpenInventory().getTopInventory()).thenReturn(other);
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(choosing, crafting));
+            NodeMenu.closeAll();
+        }
+        verify(choosing).closeInventory(); verify(crafting, never()).closeInventory();
     }
 
     @Test

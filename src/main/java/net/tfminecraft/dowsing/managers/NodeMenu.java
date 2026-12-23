@@ -3,6 +3,8 @@ package net.tfminecraft.dowsing.managers;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 
@@ -26,6 +28,13 @@ public final class NodeMenu implements InventoryHolder {
 	/** The menu this inventory belongs to, or null when it is not one of ours. */
 	public static NodeMenu of(Inventory inventory) {
 		return inventory != null && inventory.getHolder(false) instanceof NodeMenu menu ? menu : null;
+	}
+
+	/** Closes every open one. What it offers may be gone once the configs are read again. */
+	public static void closeAll() {
+		for (Player player : Bukkit.getOnlinePlayers()) {
+			if (of(player.getOpenInventory().getTopInventory()) != null) player.closeInventory();
+		}
 	}
 
 	public boolean is(Kind kind) {
