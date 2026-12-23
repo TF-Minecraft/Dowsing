@@ -1,8 +1,8 @@
 package net.tfminecraft.dowsing;
 
 import java.io.File;
+import java.util.List;
 
-import org.bukkit.ChatColor;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -16,6 +16,7 @@ import net.tfminecraft.dowsing.loaders.SlotLoader;
 import net.tfminecraft.dowsing.loaders.TypeLoader;
 import net.tfminecraft.dowsing.managers.CommandManager;
 import net.tfminecraft.dowsing.managers.NodeManager;
+import net.tfminecraft.dowsing.managers.NodeMenu;
 import net.tfminecraft.dowsing.managers.ResourceManager;
 import net.tfminecraft.dowsing.objects.Node;
 import net.tfminecraft.dowsing.utils.Database;
@@ -25,8 +26,8 @@ import net.tfminecraft.dowsing.utils.NodePayments;
 import net.tfminecraft.simplefactions.api.SimpleFactionsApi;
 import net.tfminecraft.simplefactions.events.SimpleFactionsReadyEvent;
 import net.tfminecraft.simplefactions.guild.income.Ledger;
+import net.tfminecraft.tlibs.feedback.Arg;
 
-@SuppressWarnings("deprecation") // Preserve legacy section-color messages used by the plugin configuration.
 public class DowsingMain extends JavaPlugin implements Listener {
 	FileConfiguration config = getConfig();
 	
@@ -63,6 +64,7 @@ public class DowsingMain extends JavaPlugin implements Listener {
 	public void onEnable(){
 		plugin = this;
 		createFolders();
+		Texts.load(this);
 		createConfigs();
 		loadConfigs();
 		nodesLoaded = false;
@@ -139,7 +141,9 @@ public class DowsingMain extends JavaPlugin implements Listener {
 		}
 	}
 	public void reloadConfigCommand() {
+		Texts.reload();
 		if (!nodesReady()) return;
+		NodeMenu.closeAll();
 		nodeManager.cacheNodes();
 		ItemCreator.clearInvalidPathWarnings();
 		BlockLoader.clear();
@@ -151,8 +155,14 @@ public class DowsingMain extends JavaPlugin implements Listener {
 		NodeManager.requestNodeBenefitSync();
 	}
 	public void reloadConfigPCommand(Player p) {
-		p.sendMessage(ChatColor.GREEN + "[Dowsing]" + ChatColor.YELLOW + " Reloading plugin...");
+		Texts.send(p, "command.reload-started");
 		reloadConfigCommand();
-		p.sendMessage(ChatColor.GREEN + "[Dowsing]" + ChatColor.YELLOW + " Reloading complete!");
+		Texts.send(p, "command.reload-done");
+		List<String> problems = Texts.problems();
+		if (problems.isEmpty()) return;
+		Texts.send(p, "command.problems", Arg.text("count", problems.size()));
+		for (String problem : problems) {
+			Texts.send(p, "command.problem", Arg.text("problem", problem));
+		}
 	}
 }

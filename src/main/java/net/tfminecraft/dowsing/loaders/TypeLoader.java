@@ -13,7 +13,6 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import net.tfminecraft.dowsing.objects.NodeType;
 
-@SuppressWarnings("deprecation") // Menu identifiers are stored as legacy ItemMeta display-name strings.
 public class TypeLoader {
 	static List<NodeType> oList = new ArrayList<NodeType>();
 	public static void clear() {
@@ -25,12 +24,6 @@ public class TypeLoader {
 	public static NodeType getByString(String id) {
 		for(NodeType o : oList) {
 			if(o.getId().equalsIgnoreCase(id)) return new NodeType(o);
-		}
-		return null;
-	}
-	public static NodeType getByItemName(String id) {
-		for(NodeType t : oList) {
-			if(t.getMenuItem().getItemMeta().getDisplayName().equalsIgnoreCase(id)) return new NodeType(t);
 		}
 		return null;
 	}

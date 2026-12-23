@@ -14,23 +14,25 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import dev.lone.itemsadder.api.CustomStack;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.tfminecraft.dowsing.Cache;
-import net.tfminecraft.dowsing.DowsingMain;
+import net.tfminecraft.dowsing.Texts;
 import net.tfminecraft.dowsing.objects.Node;
 import net.tfminecraft.dowsing.objects.NodeSlot;
 import net.tfminecraft.dowsing.objects.NodeType;
 import net.tfminecraft.dowsing.objects.ProductionMethod;
+import net.tfminecraft.dowsing.managers.NodeMenu.Kind;
 import net.tfminecraft.dowsing.utils.Database;
 import net.tfminecraft.dowsing.utils.ItemCreator;
 import net.tfminecraft.simplefactions.guild.Guild;
 import net.tfminecraft.simplefactions.utils.Permissions;
-import net.tfminecraft.tlibs.objects.api.subapi.StringFormatter;
+import net.tfminecraft.tlibs.feedback.Arg;
 
-@SuppressWarnings("deprecation") // Existing ItemsAdder menus use Bukkit's legacy string metadata contract.
 public class InventoryManager {
 	ItemCreator ic = new ItemCreator();
 	public void nodeView(Player player, Node n) {
-		Inventory i = DowsingMain.plugin.getServer().createInventory(null, 27, "§7"+n.getBlock().getResource()+" Node");
+		Inventory i = new NodeMenu(Kind.NODE, Texts.title("menu.node", resource(n))).getInventory();
 		i.setItem(9, createMainItem(n, n.getCurrentType(), false));
 		for(NodeSlot ns : n.getCurrentType().getSlots()) {
 			ns.getActivePm().setMenuItem(ic.updateMenuItem(n, ns.getActivePm()));
@@ -49,21 +51,13 @@ public class InventoryManager {
 		i.setItem(16, createCycle(n));
 		i.setItem(17, createStatus(n));
 		if(n.getBlock().isBreakable() || Permissions.isAdmin(player)) i.setItem(18, createDeleteButton());
-		Integer slot = 0;
-		while(slot < i.getSize()) {
-			if(i.getItem(slot) == null) {
-				ItemStack fill = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-				ItemMeta fm = fill.getItemMeta();
-				fm.setDisplayName("§8 ");
-				fill.setItemMeta(fm);
-				i.setItem(slot, fill);
-			}
-			slot++;
-		}
+		fillEmpty(i);
 		player.openInventory(i);
 	}
 	public void slotView(Player player, Node n, NodeSlot slot) {
-		Inventory i = DowsingMain.plugin.getServer().createInventory(null, 27, "§7"+n.getBlock().getResource()+" Node: "+WordUtils.capitalize(slot.getId().replace("_", " ")));
+		NodeMenu menu = new NodeMenu(Kind.SLOT, Texts.title("menu.slot", resource(n),
+				Arg.text("slot", WordUtils.capitalize(slot.getId().replace("_", " ")))));
+		Inventory i = menu.getInventory();
 		for(int y = 0; y<slot.getPms().size(); y++) {
 			ProductionMethod pm = slot.getPms().get(y);
 			pm.setMenuItem(ic.updateMenuItem(n, pm));
@@ -73,30 +67,19 @@ public class InventoryManager {
 				ItemMeta m = item.getItemMeta();
 				m.addEnchant(Enchantment.UNBREAKING, 1, false);
 				m.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-				List<String> lore = m.getLore();
-				lore.add(" ");
-				lore.add("§aCURRENT");
-				m.setLore(lore);
+				addLore(m, "menu.selected");
 				item.setItemMeta(m);
 			}
 			i.setItem(y, item);
+			menu.offer(y, pm.getId());
 		}
 		i.setItem(26, createBackButton());
-		Integer slotn = 0;
-		while(slotn < i.getSize()) {
-			if(i.getItem(slotn) == null) {
-				ItemStack fill = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-				ItemMeta fm = fill.getItemMeta();
-				fm.setDisplayName("§8 ");
-				fill.setItemMeta(fm);
-				i.setItem(slotn, fill);
-			}
-			slotn++;
-		}
+		fillEmpty(i);
 		player.openInventory(i);
 	}
 	public void typeView(Player player, Node n) {
-		Inventory i = DowsingMain.plugin.getServer().createInventory(null, 27, "§7"+n.getBlock().getResource()+" Node: Type");
+		NodeMenu menu = new NodeMenu(Kind.TYPE, Texts.title("menu.types", resource(n)));
+		Inventory i = menu.getInventory();
 		for(int y = 0; y<n.getBlock().getTypes().size(); y++) {
 			NodeType t = n.getBlock().getTypes().get(y);
 			ItemStack item = createMainItem(n, t, true);
@@ -108,10 +91,7 @@ public class InventoryManager {
 						if(t.getResource().equalsIgnoreCase(resource)) {
 							item = new ItemStack(item);
 							ItemMeta m = item.getItemMeta();
-							List<String> lore = m.getLore();
-							lore.add(" ");
-							lore.add("§2Natural Yield Detected!");
-							m.setLore(lore);
+							addLore(m, "menu.natural-yield-here");
 							item.setItemMeta(m);
 						}
 					}
@@ -125,62 +105,38 @@ public class InventoryManager {
 				ItemMeta m = item.getItemMeta();
 				m.addEnchant(Enchantment.UNBREAKING, 1, false);
 				m.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-				List<String> lore = m.getLore();
-				lore.add(" ");
-				lore.add("§aCURRENT");
-				m.setLore(lore);
+				addLore(m, "menu.selected");
 				item.setItemMeta(m);
 			}
 			if(t.getBiomes().size() > 0) {
 				item = new ItemStack(item);
 				ItemMeta m = item.getItemMeta();
-				List<String> lore = m.getLore();
-				lore.add(" ");
-				lore.add("§eOnly useable in:");
+				addLore(m, "menu.only-in");
+				List<Component> lore = loreOf(m);
 				for(String biome : t.getBiomes()) {
-					lore.add("§7- "+WordUtils.capitalize(biome.toLowerCase().replace("_", " ")));
+					lore.addAll(Texts.lore("menu.only-in-biome", Arg.text("biome", WordUtils.capitalize(biome.toLowerCase().replace("_", " ")))));
 				}
-				m.setLore(lore);
+				m.lore(lore);
 				item.setItemMeta(m);
 			}
 			item = new ItemStack(item);
 			ItemMeta m = item.getItemMeta();
-			List<String> lore = m.getLore();
-			lore.add(" ");
-			//lore.add("§4Warning! §cChanging type will reset the node to level 1!");
-			m.setLore(lore);
+			List<Component> lore = loreOf(m);
+			lore.add(Component.empty());
+			m.lore(lore);
 			item.setItemMeta(m);
 			i.setItem(y, item);
+			menu.offer(y, t.getId());
 		}
 		i.setItem(26, createBackButton());
-		Integer slotn = 0;
-		while(slotn < i.getSize()) {
-			if(i.getItem(slotn) == null) {
-				ItemStack fill = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-				ItemMeta fm = fill.getItemMeta();
-				fm.setDisplayName("§8 ");
-				fill.setItemMeta(fm);
-				i.setItem(slotn, fill);
-			}
-			slotn++;
-		}
+		fillEmpty(i);
 		player.openInventory(i);
 	}
 	public void confirmView(Player player) {
-		Inventory i = DowsingMain.plugin.getServer().createInventory(null, 27, "§7Confirm Action");
-		i.setItem(11, createItemStack(Material.GREEN_CONCRETE, "§aConfirm"));
-		i.setItem(15, createItemStack(Material.RED_CONCRETE, "§cCancel"));
-		Integer slot = 0;
-		while(slot < i.getSize()) {
-			if(i.getItem(slot) == null) {
-				ItemStack fill = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-				ItemMeta fm = fill.getItemMeta();
-				fm.setDisplayName("§8 ");
-				fill.setItemMeta(fm);
-				i.setItem(slot, fill);
-			}
-			slot++;
-		}
+		Inventory i = new NodeMenu(Kind.CONFIRM, Texts.title("menu.confirm")).getInventory();
+		i.setItem(11, createItemStack(Material.GREEN_CONCRETE, Texts.button("confirm")));
+		i.setItem(15, createItemStack(Material.RED_CONCRETE, Texts.button("cancel")));
+		fillEmpty(i);
 		player.openInventory(i);
 	}
 	public void updateNodeView(Player p, Node n, Inventory i) {
@@ -206,22 +162,33 @@ public class InventoryManager {
 		i.setItem(16, createCycle(n));
 		i.setItem(17, createStatus(n));
 		i.setItem(18, n.getBlock().isBreakable() || Permissions.isAdmin(p) ? createDeleteButton() : null);
-		Integer slot = 0;
-		while(slot < i.getSize()) {
+		fillEmpty(i);
+	}
+	private static Arg resource(Node n) {
+		return Texts.titleName("resource", n.getBlock().getResource());
+	}
+	/** Adds a text below what the item already says, with an empty line between them. */
+	private static void addLore(ItemMeta m, String key) {
+		List<Component> lore = loreOf(m);
+		lore.add(Component.empty());
+		lore.addAll(Texts.lore(key));
+		m.lore(lore);
+	}
+	/** What the item says so far, which is nothing when the server silenced all of it. */
+	private static List<Component> loreOf(ItemMeta m) {
+		return m.hasLore() ? new ArrayList<>(m.lore()) : new ArrayList<>();
+	}
+	private void fillEmpty(Inventory i) {
+		for(int slot = 0; slot < i.getSize(); slot++) {
 			if(i.getItem(slot) == null) {
-				ItemStack fill = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-				ItemMeta fm = fill.getItemMeta();
-				fm.setDisplayName("§8 ");
-				fill.setItemMeta(fm);
-				i.setItem(slot, fill);
+				i.setItem(slot, createItemStack(Material.GRAY_STAINED_GLASS_PANE, Component.text(" ")));
 			}
-			slot++;
 		}
 	}
-	public ItemStack createItemStack(Material m, String name) {
+	public ItemStack createItemStack(Material m, Component name) {
 		ItemStack i = new ItemStack(m, 1);
 		ItemMeta meta = i.getItemMeta();
-		meta.setDisplayName(name);
+		meta.displayName(name);
 		i.setItemMeta(meta);
 		return i;
 	}
@@ -232,12 +199,8 @@ public class InventoryManager {
 	ItemStack createTransferItem() {
 		ItemStack i = new ItemStack(Material.PAPER, 1);
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName(StringFormatter.formatHex("#4da866Transfer Node"));
-		List<String> lore = new ArrayList<String>();
-		lore.add("§7Click to mark the node as §eClaimable");
-		lore.add("§7Any guild leader that interacts with");
-		lore.add("§7this node will claim it.");
-		m.setLore(lore);
+		m.displayName(Texts.item("menu.transfer"));
+		m.lore(Texts.lore("menu.transfer-lore"));
 		i.setItemMeta(m);
 		return i;
 	}
@@ -246,122 +209,98 @@ public class InventoryManager {
 		Guild g = n.getGuild();
 		ItemStack i = getItemsAdderItem("mcicons:icon_web");
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§eBelongs to: "+g.getName());
-		List<String> lore = new ArrayList<String>();
-		lore.add("§7Leader: §f"+net.tfminecraft.simplefactions.identity.Members.display(g.getLeader()));
-		if(NodeManager.getNodeAmount(g) < n.getCapacity()) {
-			lore.add("§eNodes: §a"+NodeManager.getNodeAmount(g)+"/"+n.getCapacity());
-		} else if(NodeManager.getNodeAmount(g) == n.getCapacity()){
-			lore.add("§eNodes: §e"+NodeManager.getNodeAmount(g)+"/"+n.getCapacity());
-		} else {
-			lore.add("§eNodes: §c"+NodeManager.getNodeAmount(g)+"/"+n.getCapacity());
-		}
-		lore.add("§eCost Multiplier: §a"+n.getMultiplier());
+		m.displayName(Texts.item("owner.name", Arg.text("guild", g.getName())));
+		List<Component> lore = new ArrayList<>(Texts.lore("owner.leader",
+				Arg.text("leader", net.tfminecraft.simplefactions.identity.Members.display(g.getLeader()))));
+		int nodes = NodeManager.getNodeAmount(g);
+		int capacity = n.getCapacity();
+		lore.addAll(Texts.lore(nodes < capacity ? "owner.nodes-below" : nodes == capacity ? "owner.nodes-full" : "owner.nodes-over",
+				Arg.text("nodes", nodes), Arg.text("capacity", capacity)));
+		lore.addAll(Texts.lore("owner.multiplier", Arg.text("multiplier", n.getMultiplier())));
 		if(n.getCostIncrease() > 1.0) {
-			lore.add("§eUpgrade/Upkeep Cost Multiplier: §c"+((n.getCostIncrease()-1.0)*100)+"%");
+			lore.addAll(Texts.lore("owner.increase", Arg.text("percent", (n.getCostIncrease()-1.0)*100)));
 		}
-		m.setLore(lore);
+		m.lore(lore);
 		i.setItemMeta(m);
 		return i;
 	}
 	ItemStack createCapacityButton(Node n) {
-		ItemStack i = createItemStack(Material.NETHER_STAR, "§aPurchase Extra Capacity");
+		ItemStack i = createItemStack(Material.NETHER_STAR, Texts.item("menu.capacity"));
 		ItemMeta m = i.getItemMeta();
-		List<String> lore = new ArrayList<String>();
-		lore.add("§a+1 Node Capacity");
-		lore.add(" ");
-		lore.add("§7Cost: §6"+n.getNodeCapacityCost()+"d");
-		m.setLore(lore);
+		m.lore(Texts.lore("menu.capacity-lore", Arg.text("cost", n.getNodeCapacityCost())));
 		i.setItemMeta(m);
 		return i;
 	}
 	ItemStack createBackButton() {
 		ItemStack i = getItemsAdderItem("mcicons:icon_cancel");
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§fBack");
+		m.displayName(Texts.button("back"));
 		i.setItemMeta(m);
 		return i;
 	}
 	ItemStack createDeleteButton() {
 		ItemStack i = getItemsAdderItem("mcicons:icon_cancel");
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§cDelete Node");
-		List<String> lore = new ArrayList<String>();
-		lore.add("§7Cannot be undone");
-		lore.add(" ");
-		lore.add("§cOnly the node block is refunded");
-		lore.add("§cAll other items/upgrades are lost!");
-		m.setLore(lore);
+		m.displayName(Texts.item("menu.delete"));
+		m.lore(Texts.lore("menu.delete-lore"));
 		i.setItemMeta(m);
 		return i;
 	}
 	ItemStack createCycle(Node n) {
 		ItemStack i = getItemsAdderItem("mcicons:icon_refresh");
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§9Last Cycle Result: ");
-		List<String> lore = new ArrayList<String>();
-		lore.add("§7Extracted:");
+		m.displayName(Texts.item("cycle.name"));
+		List<Component> lore = new ArrayList<>(Texts.lore("cycle.extracted"));
 		if(n.getLastResult().size() == 0) {
-			lore.add("§fNothing");
+			lore.addAll(Texts.lore("cycle.nothing"));
 		} else {
 			for(String s : n.getLastResult().keySet()) {
 				s = s+"("+n.getLastResult().get(s)+")";
-				lore.add(ic.getFormattedCost(s, 1));
+				lore.addAll(ic.getFormattedCost(s, 1));
 			}
 		}
-		m.setLore(lore);
+		m.lore(lore);
 		i.setItemMeta(m);
 		return i;
 	}
-	private String getEfficiencyString(double efficiency) {
-		String color;
+	private static Component efficiency(double efficiency) {
+		NamedTextColor color;
 
 		if (efficiency < 20) {
-			color = "§4"; // dark red
+			color = NamedTextColor.DARK_RED;
 		} else if (efficiency < 40) {
-			color = "§c"; // red
+			color = NamedTextColor.RED;
 		} else if (efficiency < 60) {
-			color = "§e"; // yellow
+			color = NamedTextColor.YELLOW;
 		} else if (efficiency < 80) {
-			color = "§a"; // light green
+			color = NamedTextColor.GREEN;
 		} else {
-			color = "§2"; // dark green
+			color = NamedTextColor.DARK_GREEN;
 		}
 
-		return String.format("§7Efficiency: %s%.2f%%", color, efficiency);
+		return Component.text(String.format("%.2f%%", efficiency), color);
 	}
 	ItemStack createStatus(Node n) {
 		ItemStack i = new ItemStack(Material.LIME_STAINED_GLASS_PANE, 1);
 		if(!n.getIsActive()) {
 			i.setType(Material.RED_STAINED_GLASS_PANE);
 			ItemMeta m = i.getItemMeta();
-			m.setDisplayName("§cINACTIVE");
+			m.displayName(Texts.item("status.inactive"));
 			if(n.hasPendingRefund()) {
-				m.setDisplayName("§eRetry Refund");
-				List<String> lore = new ArrayList<>(n.getErrors());
-				lore.add("§7Restore the barrel and hopper, then click to retry.");
-				lore.add("§7Refunds must finish before changing or activating this node.");
-				m.setLore(lore);
+				m.displayName(Texts.item("status.retry-refund"));
+				List<Component> lore = new ArrayList<>(n.getErrors());
+				lore.addAll(Texts.lore("status.retry-refund-lore"));
+				m.lore(lore);
 			} else if(n.getErrors().size() > 0) {
-				m.setLore(n.getErrors());
+				m.lore(n.getErrors());
 			}
 			i.setItemMeta(m);
 		} else {
 			ItemMeta m = i.getItemMeta();
-			m.setDisplayName("§aACTIVE");
-			List<String> lore = new ArrayList<String>();
-			lore.add("§7Time until next output: §f"+ic.formatTime(n.getTimeLeft()));
-			lore.add("§7Time until next input: §f"+ic.formatTime(Cache.cycleLength-n.getCycleTime()));
-			lore.add("");
-			lore.add(getEfficiencyString(n.getEfficiency()));
-			lore.add(" ");
-			lore.add("§eClick to Deactivate");
-			lore.add(" ");
-			lore.add("§4WARNING!");
-			lore.add("§cDeactivating resets the current cycle!");
-			lore.add("§cThe inputs of the current cycle will be refunded.");
-			lore.add("§7Upkeep is charged at each new day while active.");
-			m.setLore(lore);
+			m.displayName(Texts.item("status.active"));
+			m.lore(Texts.lore("status.active-lore", Arg.text("output", ic.formatTime(n.getTimeLeft())),
+					Arg.text("input", ic.formatTime(Cache.cycleLength-n.getCycleTime())),
+					Arg.component("efficiency", efficiency(n.getEfficiency()))));
 			i.setItemMeta(m);
 		}
 		return i;
@@ -369,43 +308,40 @@ public class InventoryManager {
 	ItemStack createUpgrade(Node n) {
 		ItemStack i = getItemsAdderItem("mcicons:icon_up_gray");
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§eCurrent Level: §a"+n.getLevel());
-		List<String> lore = new ArrayList<String>();
+		m.displayName(Texts.item("level.name", Arg.text("level", n.getLevel())));
+		List<Component> lore = new ArrayList<>();
 		if(n.getLevel() < n.getCurrentType().getMaxLevel()) {
 			Double cost = n.getCurrentType().getLevels().get(n.getLevel()).getCost();
 			cost = cost*n.getCostIncrease();
-			lore.add("§7Upgrade to level "+(n.getLevel()+1)+": §f"+cost+"d");
+			lore.addAll(Texts.lore("level.upgrade", Arg.text("level", n.getLevel()+1), Arg.text("cost", cost)));
 		} else {
-			lore.add("§7Max level");
+			lore.addAll(Texts.lore("level.highest"));
 		}
-		for(String s : ic.getUpgradeDownGradeFormatted(n, "upgrade")) {
-			lore.add(s);
-		}
+		lore.addAll(ic.getUpgradeDownGradeFormatted(n, "upgrade"));
 		if(n.getLevel() < n.getCurrentType().getMaxLevel()) {
-			lore.add("§bClick to Upgrade!");
+			lore.addAll(Texts.lore("level.click-upgrade"));
 		}
-		m.setLore(lore);
+		m.lore(lore);
 		i.setItemMeta(m);
 		return i;
 	}
 	ItemStack createDowngrade(Node n) {
 		ItemStack i = getItemsAdderItem("mcicons:icon_down_gray");
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§eCurrent Level: §a"+n.getLevel());
-		List<String> lore = new ArrayList<String>();
+		m.displayName(Texts.item("level.name", Arg.text("level", n.getLevel())));
+		List<Component> lore = new ArrayList<>();
 		if(n.getLevel() > 1) {
-			lore.add("§7Downgrade to level "+(n.getLevel()-1));
-			lore.add("§7Refunds: §f"+(n.getCurrentType().getLevels().get(n.getLevel()-1).getCost()*Cache.refundPercentage)+"d §7("+Cache.refundPercentage*100+"%)");
+			lore.addAll(Texts.lore("level.downgrade", Arg.text("level", n.getLevel()-1)));
+			lore.addAll(Texts.lore("level.refund", Arg.text("refund", n.getCurrentType().getLevels().get(n.getLevel()-1).getCost()*Cache.refundPercentage),
+					Arg.text("percent", Cache.refundPercentage*100)));
 		} else {
-			lore.add("§7Lowest level");
+			lore.addAll(Texts.lore("level.lowest"));
 		}
-		for(String s : ic.getUpgradeDownGradeFormatted(n, "downgrade")) {
-			lore.add(s);
-		}
+		lore.addAll(ic.getUpgradeDownGradeFormatted(n, "downgrade"));
 		if(n.getLevel() > 1) {
-			lore.add("§bClick to Downgrade!");
+			lore.addAll(Texts.lore("level.click-downgrade"));
 		}
-		m.setLore(lore);
+		m.lore(lore);
 		i.setItemMeta(m);
 		return i;
 	}

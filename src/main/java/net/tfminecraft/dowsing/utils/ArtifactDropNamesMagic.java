@@ -19,20 +19,9 @@ final class ArtifactDropNamesMagic {
 	static String label(String path) {
 		ArtifactPathSpec spec = ArtifactPathParser.parse(path);
 		if (spec == null || spec.isFullyRandom()) {
-			return "Random Artifact";
+			return ArtifactDropNames.name(null, null);
 		}
-		String rarityName = rarityName(spec.getRarityId());
-		String elementName = elementName(spec.getPrimaryId());
-		if (rarityName != null && elementName != null) {
-			return rarityName + " " + elementName + " Artifact";
-		}
-		if (rarityName != null) {
-			return "Random " + rarityName + " Artifact";
-		}
-		if (elementName != null) {
-			return "Random " + elementName + " Artifact";
-		}
-		return "Random Artifact";
+		return ArtifactDropNames.name(rarityName(spec.getRarityId()), elementName(spec.getPrimaryId()));
 	}
 
 	private static String rarityName(String rarityId) {

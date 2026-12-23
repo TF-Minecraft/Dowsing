@@ -4,6 +4,7 @@ import static org.mockito.Mockito.*;
 import net.tfminecraft.dowsing.DowsingMain;
 import net.tfminecraft.simplefactions.api.SimpleFactionsApi;
 import net.tfminecraft.simplefactions.identity.Members;
+import net.tfminecraft.tlibs.feedback.SentMessages;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.extension.*;
@@ -16,6 +17,7 @@ public final class FactionFixture implements BeforeEachCallback, BeforeTestExecu
     private DowsingMain previous;
     @Override public void beforeEach(ExtensionContext context) {
         previous = DowsingMain.plugin;
+        Said.sent = SentMessages.record();
         DowsingMain.plugin = mock(DowsingMain.class);
         when(DowsingMain.plugin.nodesReady()).thenReturn(true);
         api = mockStatic(SimpleFactionsApi.class);
@@ -33,5 +35,6 @@ public final class FactionFixture implements BeforeEachCallback, BeforeTestExecu
     }
     @Override public void afterEach(ExtensionContext context) {
         members.close(); api.close(); DowsingMain.plugin = previous;
+        Said.sent.close(); Said.noOpenPlaceholders();
     }
 }

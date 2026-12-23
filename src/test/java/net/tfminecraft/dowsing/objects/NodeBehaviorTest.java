@@ -32,7 +32,9 @@ import org.mockito.MockedStatic;
 import net.tfminecraft.dowsing.Cache;
 import net.tfminecraft.dowsing.DowsingMain;
 import net.tfminecraft.dowsing.managers.NodeManager;
+import net.tfminecraft.dowsing.testsupport.Said;
 import net.tfminecraft.dowsing.utils.Database;
+import net.kyori.adventure.text.Component;
 import net.tfminecraft.dowsing.utils.ItemCreator;
 import net.tfminecraft.simplefactions.guild.Guild;
 import net.tfminecraft.simplefactions.managers.FactionManager;
@@ -67,7 +69,7 @@ class NodeBehaviorTest {
         node.setInputCounter(2); node.setNaturalYield(5); node.setExtraction(4); node.setUpkeep(1.25);
         node.setWealthModifier(2.5); node.setPrestigeGain(3.5); node.setTimeModifier(-20.0);
         node.setMultiplier(3); node.setCostIncrease(1.5); node.setAddedDrops(new ArrayList<>(List.of("v.STONE(1)")));
-        node.setErrors(new ArrayList<>(List.of("broken"))); node.setLastResult(new HashMap<>(Map.of("v.STONE", 2)));
+        node.setErrors(new ArrayList<>(List.of(Component.text("broken")))); node.setLastResult(new HashMap<>(Map.of("v.STONE", 2)));
         node.setPendingResult(new HashMap<>(Map.of("v.DIRT", 5)));
         assertEquals(replacement, node.getId()); assertSame(replacementBlock, node.getBlock());
         assertSame(moved, node.getLoc()); assertSame(replacementType, node.getCurrentType());
@@ -79,7 +81,7 @@ class NodeBehaviorTest {
         assertEquals(3.5, node.getPrestigeGain()); assertEquals(-20.0, node.getTimeModifier());
         assertEquals(3, node.getMultiplier()); assertEquals(1.5, node.getCostIncrease());
         assertEquals(List.of("v.STONE(1)"), node.getAddedDrops());
-        assertEquals(List.of("broken"), node.getErrors()); assertEquals(Map.of("v.STONE", 2), node.getLastResult());
+        assertEquals(List.of(Component.text("broken")), node.getErrors()); assertEquals(Map.of("v.STONE", 2), node.getLastResult());
         assertEquals(Map.of("v.DIRT", 5), node.getPendingResult());
     }
 
@@ -138,12 +140,12 @@ class NodeBehaviorTest {
         Cache.minMembersForNode = 3;
         assertFalse(node.canHold(null)); assertFalse(node.canHold(f.guild));
         assertFalse(node.canClaim(player, f.guild));
-        verify(player).sendMessage(contains("at least 3 active members"));
+        Said.said(player, "at least 3 active members");
         Cache.minMembersForNode = 1;
         assertTrue(node.canHold(f.guild)); assertTrue(node.canClaim(player, f.guild));
         Node owned = f.owned(); NodeManager.nodes.add(owned);
         assertFalse(node.canClaim(player, f.guild));
-        verify(player).sendMessage(contains("filled its node capacity"));
+        Said.said(player, "filled its node capacity");
         when(f.block.isSpecial()).thenReturn(true);
         assertTrue(node.canClaim(player, f.guild));
         when(f.block.isSpecial()).thenReturn(false);
@@ -162,7 +164,7 @@ class NodeBehaviorTest {
         Cache.minMembersForNode = 3;
         node.check();
         assertTrue(node.isClaimable());
-        assertEquals("§cYou lost control of the Iron Node !", leader.nextMessage());
+        assertEquals(List.of("You lost control of the Iron Node!"), Said.to(leader));
         node.check();
         Cache.minMembersForNode = 1;
         node.setGuild(f.guild); node.check(); assertTrue(node.hasGuild());
@@ -198,11 +200,10 @@ class NodeBehaviorTest {
     @Test
     void guildNoticesReachOnlyOnlineMembersOfTheOwningGuild() {
         var leader = f.server.addPlayer("Leader");
-        f.node().notifyGuild("§cunowned");
-        assertNull(leader.nextMessage());
-        f.owned().notifyGuild("§cnotice");
-        assertEquals("§cnotice", leader.nextMessage());
-        assertNull(leader.nextMessage());
+        f.node().notifyGuild("node.broke");
+        Said.nothing(leader);
+        f.owned().notifyGuild("node.hopper-tip");
+        assertEquals(List.of("Have the hopper feed into a chest or barrel so the output has room."), Said.to(leader));
     }
 
     @Test

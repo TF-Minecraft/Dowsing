@@ -12,13 +12,16 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+import net.kyori.adventure.text.Component;
 import net.tfminecraft.dowsing.Cache;
+import net.tfminecraft.dowsing.Texts;
 import net.tfminecraft.dowsing.objects.Level;
 import net.tfminecraft.dowsing.objects.Node;
 import net.tfminecraft.dowsing.objects.NodeType;
 import net.tfminecraft.dowsing.objects.ProductionMethod;
 import net.tfminecraft.simplefactions.utils.Formatter;
 import net.tfminecraft.tlibs.TLibs;
+import net.tfminecraft.tlibs.feedback.Arg;
 import net.tfminecraft.tlibs.objects.api.subapi.StringFormatter;
 
 @SuppressWarnings("deprecation") // Existing item definitions and providers expose legacy ItemMeta text.
@@ -62,61 +65,48 @@ public class ItemCreator {
 			m.setCustomModelData(config.getInt("model_data"));
 		}
 		m.setDisplayName(config.getString("name"));
-		List<String> lore = new ArrayList<String>();
-		if(effects.size() != 0) {
-			for(String s : effects) {
-				lore.add(getFormattedEffect(s));
-			}
-		} else {
-			lore.add("§7No Effects");
-		}
-		if(cost.size() != 0) {
-			lore.add("§7Cost:");
-			for(String s : cost) {
-				lore.add(getFormattedCost(s, 1));
-			}
-		} else {
-			lore.add("§7No Cost");
-		}
-		if(!prerequisite.equalsIgnoreCase("none")) {
-			lore.add("§7Requires at least: §f"+WordUtils.capitalize(new String(prerequisite).replace("_", "")));
-		}
+		List<Component> lore = new ArrayList<>();
+		addEffects(lore, effects);
+		addCost(lore, cost, 1);
+		addPrerequisite(lore, prerequisite);
 		if(Cache.efficiencyLossPM > 0) {
-			lore.add("");
-			lore.add("§cEfficiency: §4-"+Cache.efficiencyLossPM+"%");
+			lore.add(Component.empty());
+			lore.addAll(Texts.lore("stats.efficiency-loss", Arg.text("percent", Cache.efficiencyLossPM)));
 		}
-		m.setLore(lore);
+		m.lore(lore);
 		i.setItemMeta(m);
 		return i;
 	}
 	public ItemStack updateMenuItem(Node n, ProductionMethod pm) {
 		ItemStack i = pm.getMenuItem();
 		ItemMeta m = i.getItemMeta();
-		List<String> lore = new ArrayList<String>();
-		if(pm.getEffects().size() != 0) {
-			for(String s : pm.getEffects()) {
-				if(s.contains("extraction") && n.getNaturalYield() < 1) {
-					continue;
-				}
-				lore.add(getFormattedEffect(s));
-			}
-		} else {
-			lore.add("§7No Effects");
-		}
-		if(pm.getInputs().size() != 0) {
-			lore.add("§7Cost:");
-			for(String s : pm.getInputs()) {
-				lore.add(getFormattedCost(s, n.getMultiplier()));
-			}
-		} else {
-			lore.add("§7No Cost");
-		}
-		if(!pm.getPrerequisite().equalsIgnoreCase("none")) {
-			lore.add("§7Requires at least: §f"+WordUtils.capitalize(new String(pm.getPrerequisite()).replace("_", " ")));
-		}
-		m.setLore(lore);
+		List<Component> lore = new ArrayList<>();
+		addEffects(lore, pm.getEffects(), n.getNaturalYield() < 1);
+		addCost(lore, pm.getInputs(), n.getMultiplier());
+		addPrerequisite(lore, pm.getPrerequisite());
+		m.lore(lore);
 		i.setItemMeta(m);
 		return i;
+	}
+	private void addEffects(List<Component> lore, List<String> effects) {
+		addEffects(lore, effects, false);
+	}
+	private void addEffects(List<Component> lore, List<String> effects, boolean skipExtraction) {
+		if(effects.isEmpty()) lore.addAll(Texts.lore("stats.no-effects"));
+		for(String s : effects) {
+			if(skipExtraction && s.contains("extraction")) continue;
+			lore.addAll(getFormattedEffect(s));
+		}
+	}
+	private void addCost(List<Component> lore, List<String> cost, Integer multiplier) {
+		lore.addAll(Texts.lore(cost.isEmpty() ? "stats.no-cost" : "stats.cost"));
+		for(String s : cost) {
+			lore.addAll(getFormattedCost(s, multiplier));
+		}
+	}
+	private void addPrerequisite(List<Component> lore, String prerequisite) {
+		if(prerequisite.equalsIgnoreCase("none")) return;
+		lore.addAll(Texts.lore("stats.method-needed", Arg.text("method", WordUtils.capitalize(prerequisite.replace("_", " ")))));
 	}
 	public ItemStack createTypeItemConfig(ConfigurationSection config) {
 		String path = config.getString("material");
@@ -126,57 +116,55 @@ public class ItemCreator {
 		} else {
 			i = i.clone();
 		}
-		List<String> lore = new ArrayList<String>();
 		ItemMeta m = i.getItemMeta();
-		m.setLore(lore);
+		m.lore(List.of());
 		i.setItemMeta(m);
 		return i;
 	}
 	public ItemStack createTypeItemNode(Node n, NodeType t, boolean gui) {
 		ItemStack i = t.getMenuItem();
-		List<String> lore = new ArrayList<String>();
+		List<Component> lore = new ArrayList<>();
 		ItemMeta m = i.getItemMeta();
 		m.setDisplayName(t.getName());
+		Arg time = Arg.text("time", formatTime(n.getModifiedTime()));
 		if(!n.getModifiedTime().equals(t.getTimer())) {
-			lore.add("§eTime: §f"+formatTime(n.getModifiedTime())+" §7(from "+formatTime(t.getTimer())+")");
+			lore.addAll(Texts.lore("stats.time-changed", time, Arg.text("base", formatTime(t.getTimer()))));
 		} else {
-			lore.add("§eTime: §f"+formatTime(n.getModifiedTime()));
+			lore.addAll(Texts.lore("stats.time", time));
 		}
-		lore.add("§eYield: §a"+n.getYield());
+		lore.addAll(Texts.lore("stats.output", Arg.text("yield", n.getYield())));
 		Formatter format = new Formatter();
-		lore.add("§eTotal Upkeep: §f"+format.formatDouble(n.getDailyUpkeep())+"d/day");
-		lore.add("§7Possible Drops:");
+		lore.addAll(Texts.lore("stats.total-upkeep", Arg.text("upkeep", format.formatDouble(n.getDailyUpkeep()))));
+		lore.addAll(Texts.lore("stats.drops"));
 		Double maxWeight = 0.0;
 		for(String s : n.getCompleteDrop().keySet()) {
 			Double amount = n.getCompleteDrop().get(s);
 			maxWeight = maxWeight+amount;
 		}
 		for(String s : n.getCompleteDrop().keySet()) {
-			lore.add("§f"+getFormattedDrop(s, n.getCompleteDrop().get(s), maxWeight));
+			lore.addAll(getFormattedDrop(s, n.getCompleteDrop().get(s), maxWeight));
 		}
 		if(gui & Cache.efficiencyLossType > 0) {
-			lore.add("");
-			lore.add("§cEfficiency: §4-"+Cache.efficiencyLossType+"%");
+			lore.add(Component.empty());
+			lore.addAll(Texts.lore("stats.efficiency-loss", Arg.text("percent", Cache.efficiencyLossType)));
 		}
-		m.setLore(lore);
+		m.lore(lore);
 		i.setItemMeta(m);
 		return i;
 	}
 	public ItemStack createNaturalYieldItem(Node n) {
 		ItemStack i = new ItemStack(Material.EMERALD, 1);
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§aThis land has a natural yield of §e"+n.getNaturalYield()+"§a for §e"+WordUtils.capitalize(n.getCurrentType().getResource()));
-		List<String> lore = new ArrayList<String>();
-		lore.add("§7Bonuses will be applied depending on Extraction level");
-		lore.add("§eCurrent Extraction: §f"+n.getExtraction()+" §7(max "+n.getNaturalYield()+")");
-		lore.add("§eTime Modifier per Extraction: §a"+n.getCurrentType().getTimeNaturalYield()+"%");
-		lore.add("§a"+n.getCurrentType().getYieldNaturalYield()+" §eExtraction per §a1 §eYield");
-		m.setLore(lore);
+		NodeType t = n.getCurrentType();
+		m.displayName(Texts.item("land.name", Arg.text("yield", n.getNaturalYield()),
+				Arg.text("resource", WordUtils.capitalize(t.getResource()))));
+		m.lore(Texts.lore("land.lore", Arg.text("extraction", n.getExtraction()), Arg.text("yield", n.getNaturalYield()),
+				Arg.text("time", t.getTimeNaturalYield()), Arg.text("needed", t.getYieldNaturalYield())));
 		i.setItemMeta(m);
 		return i;
 	}
-	public List<String> getUpgradeDownGradeFormatted(Node n, String type) {
-		List<String> list = new ArrayList<String>();
+	public List<Component> getUpgradeDownGradeFormatted(Node n, String type) {
+		List<Component> list = new ArrayList<>();
 		Level cLvl = n.getCurrentType().getLevels().get(n.getLevel()-1);
 		Level nLvl = null;
 		if(type.equalsIgnoreCase("upgrade") && n.getLevel() < n.getCurrentType().getLevels().size()) {
@@ -232,76 +220,29 @@ public class ItemCreator {
 			}
 		}
 		if(newPrestige > 0 || oldPrestige > 0) {
-			String prestige = "§9Prestige: ";
-			if (Double.compare(oldPrestige, newPrestige) == 0) {
-				list.add(prestige + "§f" + formatYieldPercent(oldPrestige));
-			} else {
-				list.add(prestige + (newPrestige > oldPrestige ? "§a" : "§c")
-					+ formatYieldPercent(oldPrestige) + "->" + formatYieldPercent(newPrestige));
-			}
+			list.addAll(compare("stats.prestige", oldPrestige, newPrestige, formatYieldPercent(oldPrestige), formatYieldPercent(newPrestige), true));
 		}
-		list.add(oldNewInteger(oldYield, newYield, "§eBase Yield", false));
+		list.addAll(compare("stats.base-yield", oldYield, newYield, oldYield.toString(), newYield.toString(), true));
 		if(Double.compare(newYieldPercent, 0.0) != 0 || Double.compare(oldYieldPercent, 0.0) != 0) {
-			if(Double.compare(newYieldPercent, oldYieldPercent) == 0) {
-				list.add("§eYield: §f"+formatYieldPercent(oldYieldPercent)+"%");
-			} else if(newYieldPercent > oldYieldPercent) {
-				list.add("§eYield: §a"+formatYieldPercent(oldYieldPercent)+"%->"+formatYieldPercent(newYieldPercent)+"%");
-			} else {
-				list.add("§eYield: §c"+formatYieldPercent(oldYieldPercent)+"%->"+formatYieldPercent(newYieldPercent)+"%");
-			}
+			list.addAll(compare("stats.yield", oldYieldPercent, newYieldPercent, formatYieldPercent(oldYieldPercent)+"%", formatYieldPercent(newYieldPercent)+"%", true));
 		}
 		if((newExtraction > 0 || oldExtraction > 0) && n.getNaturalYield() > 0) {
-			list.add(oldNewInteger(oldExtraction, newExtraction, "§eExtraction", false));
+			list.addAll(compare("stats.extraction", oldExtraction, newExtraction, oldExtraction.toString(), newExtraction.toString(), true));
 		}
 		if(newUpkeep > 0 || oldUpkeep > 0) {
-			list.add(oldNewUpkeep(oldUpkeep, newUpkeep, "§eUpkeep", true));
+			list.addAll(compare("stats.upkeep", oldUpkeep, newUpkeep, oldUpkeep+"d", newUpkeep+"d", false));
 		}
-		if(Double.compare(newTime, oldTime) == 0) {
-			list.add("§eTime Modifier: §f"+formatTimeModifier(oldTime)+"%");
-		} else if(newTime > oldTime) {
-			list.add("§eTime Modifier: §c"+formatTimeModifier(oldTime)+"%->"+formatTimeModifier(newTime)+"%");
-		} else {
-			list.add("§eTime Modifier: §a"+formatTimeModifier(oldTime)+"%->"+formatTimeModifier(newTime)+"%");
-		}
+		list.addAll(compare("stats.time-modifier", oldTime, newTime, formatTimeModifier(oldTime)+"%", formatTimeModifier(newTime)+"%", false));
 		return list;
 	}
-	public String oldNewInteger(Integer old, Integer n, String t, Boolean reverse) {
-		String s = "";
-		if(n.equals(old)) {
-			s = t+": §f"+old;
-		} else if(n > old) {
-			if(reverse) {
-				s = t+": §c"+old+"->"+n;
-			} else {
-				s = t+": §a"+old+"->"+n;
-			}
-		} else {
-			if(reverse) {
-				s = t+": §a"+old+"->"+n;
-			} else {
-				s = t+": §c"+old+"->"+n;
-			}
-		}
-		return s;
+	/** One value of this level and the next: green when the change helps the guild, red when it does not. */
+	List<Component> compare(String key, double old, double now, String oldText, String nowText, boolean moreIsBetter) {
+		if(Double.compare(old, now) == 0) return stat(key, "stats.same", oldText);
+		return stat(key, now > old == moreIsBetter ? "stats.better" : "stats.worse",
+				Texts.plain("stats.change", Arg.text("old", oldText), Arg.text("new", nowText)));
 	}
-	public String oldNewUpkeep(Double old, Double n, String t, Boolean reverse) {
-		String s = "";
-		if(Double.compare(n, old) == 0) {
-			s = t+": §f"+old;
-		} else if(n > old) {
-			if(reverse) {
-				s = t+": §c"+old+"d->"+n+"d";
-			} else {
-				s = t+": §a"+old+"d->"+n+"d";
-			}
-		} else {
-			if(reverse) {
-				s = t+": §a"+old+"d->"+n+"d";
-			} else {
-				s = t+": §c"+old+"d->"+n+"d";
-			}
-		}
-		return s;
+	private static List<Component> stat(String key, String colour, String value) {
+		return Texts.lore(key, Texts.part("value", colour, Arg.text("value", value)));
 	}
 	String formatTimeModifier(Double m) {
 		String s = String.valueOf(m);
@@ -335,106 +276,65 @@ public class ItemCreator {
 		if(minutes == 0 && hoursTime == 0) {
 			formattedTime = "0m";
 		}
-		return formattedTime;
+		return formattedTime.trim();
 	}
-	public String getFormattedDrop(String item, Double amount, Double maxWeight) {
-		Double chance = amount/maxWeight;
-		chance = chance*100;
+	public List<Component> getFormattedDrop(String item, Double amount, Double maxWeight) {
 		Formatter format = new Formatter();
-		chance = format.formatDouble(chance);
-		String name = "";
-		if(item.equalsIgnoreCase("Nothing")) {
-			name = "Nothing";
-		} else {
-			name = getItemName(item);
-		}
-		return "§f"+name+"§f "+chance+"%";
+		return Texts.lore("stats.drop", Texts.name("item", getItemName(item)),
+				Arg.text("chance", format.formatDouble(amount/maxWeight*100)));
 	}
-	public String getFormattedEffect(String s){
+	public List<Component> getFormattedEffect(String s){
 		String type = s.split("\\(")[0];
 		if(type.equalsIgnoreCase("add_drop")) {
 			String[] drop = DropPaths.parseAddDropEffect(s);
 			if(drop == null) {
-				return s;
+				return Texts.lore("stats.other", Arg.text("effect", s));
 			}
-			String item = drop[0];
-			Double amount = Double.parseDouble(drop[1]);
 			Formatter format = new Formatter();
-			amount = format.formatDouble(amount);
-			String name;
-			if(item.equalsIgnoreCase("Nothing")) {
-				name = "Nothing";
-			} else {
-				name = getItemName(item);
-			}
-			return "§eAdded Drop: §f"+name+" §7(Weight: "+amount+")";
+			return Texts.lore("stats.added-drop", Texts.name("item", getItemName(drop[0])),
+					Arg.text("weight", format.formatDouble(Double.parseDouble(drop[1]))));
 		}
 		String effect = s.substring(s.indexOf('(') + 1, s.lastIndexOf(')'));
 		if(type.equalsIgnoreCase("time_modifier")) {
-			Double amount = Double.parseDouble(effect);
-			s = "§eTime Modifier: ";
-			if(amount > 0) {
-				s = s+"§c+"+amount+"%";
-			} else {
-				s = s+"§a"+amount+"%";
-			}
+			double amount = Double.parseDouble(effect);
+			return stat("stats.time-modifier", amount > 0 ? "stats.worse" : "stats.better", formatTimeModifier(amount)+"%");
 		} else if(type.equalsIgnoreCase("yield")) {
-			Integer amount = Integer.parseInt(effect);
-			s = "§eBase Yield: ";
-			if(amount > 0) {
-				s = s+"§a+"+amount;
-			} else {
-				s = s+"§c"+amount;
-			}
+			int amount = Integer.parseInt(effect);
+			return stat("stats.base-yield", amount > 0 ? "stats.better" : "stats.worse", signed(amount, String.valueOf(amount)));
 		} else if(type.equalsIgnoreCase("yield_percent")) {
-			Double amount = Double.parseDouble(effect);
-			s = "§eYield: ";
-			if(amount > 0) {
-				s = s+"§a+"+formatYieldPercent(amount)+"%";
-			} else {
-				s = s+"§c"+formatYieldPercent(amount)+"%";
-			}
+			double amount = Double.parseDouble(effect);
+			return stat("stats.yield", amount > 0 ? "stats.better" : "stats.worse", signed(amount, formatYieldPercent(amount))+"%");
 		} else if(type.equalsIgnoreCase("max_yield")) {
-			s = "§eMax Yield: §f"+Integer.parseInt(effect);
+			return stat("stats.max-yield", "stats.same", String.valueOf(Integer.parseInt(effect)));
 		} else if(type.equalsIgnoreCase("prestige")) {
-			Double amount = Double.parseDouble(effect);
-			s = "§9Prestige: ";
-			if(amount > 0) {
-				s = s+"§f+"+formatYieldPercent(amount);
-			} else {
-				s = s+"§c"+formatYieldPercent(amount);
-			}
+			double amount = Double.parseDouble(effect);
+			return stat("stats.prestige", amount > 0 ? "stats.same" : "stats.worse", signed(amount, formatYieldPercent(amount)));
 		} else if(type.equalsIgnoreCase("extraction")) {
-			Integer amount = Integer.parseInt(effect);
-			s = "§eExtraction: ";
-			if(amount > 0) {
-				s = s+"§f+"+amount;
-			} else {
-				s = s+"§c"+amount;
-			}
+			int amount = Integer.parseInt(effect);
+			return stat("stats.extraction", amount > 0 ? "stats.same" : "stats.worse", signed(amount, String.valueOf(amount)));
 		} else if(type.equalsIgnoreCase("upkeep")) {
-			Double amount = Double.parseDouble(effect);
 			Formatter format = new Formatter();
-			amount = format.formatDouble(amount);
-			s = "§eUpkeep: "+"§f"+amount+"d";
+			return stat("stats.upkeep", "stats.same", format.formatDouble(Double.parseDouble(effect))+"d");
 		}
-		return s;
+		return Texts.lore("stats.other", Arg.text("effect", s));
 	}
-	public String getFormattedCost(String s, Integer m){
+	private static String signed(double amount, String text) {
+		return amount > 0 ? "+"+text : text;
+	}
+	public List<Component> getFormattedCost(String s, Integer m){
 		String[] cost = DropPaths.parseStored(s);
 		if(cost == null) {
-			return s;
+			return Texts.lore("stats.other", Arg.text("effect", s));
 		}
-		String item = cost[0];
 		Integer amount = Integer.parseInt(cost[1]);
-		return "§f"+getItemName(item)+"§f x"+(amount*m);
+		return Texts.lore("stats.cost-item", Texts.name("item", getItemName(cost[0])), Arg.text("amount", amount*m));
 	}
 	String getItemName(String path) {
 		if(path == null || path.isBlank()) {
 			return "";
 		}
 		if(path.equalsIgnoreCase("Nothing")) {
-			return "Nothing";
+			return Texts.plain("stats.nothing");
 		}
 		if(ArtifactDropNames.isMagicPath(path)) {
 			return ArtifactDropNames.label(path);

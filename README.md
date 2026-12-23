@@ -25,6 +25,13 @@ Originally created by [Drefvelin](https://github.com/Drefvelin).
 
 ## Upgrading
 
+Needs **TLibs 2.9.1 or newer** (builds pin 2.9.1). The plugin does not start on an older
+TLibs, and `plugin.yml` cannot declare a minimum version, so update TLibs before or together
+with this plugin.
+
+Player and staff texts can be changed in `plugins/Dowsing/messages.yml`;
+`messages-default.yml` beside it lists them all.
+
 Dowsing writes its YAML files only when they are missing, so a new jar never changes an
 existing server's `production_methods.yml`. Apply default changes listed in the release
 notes by hand, then run `dowsing reload` or restart.

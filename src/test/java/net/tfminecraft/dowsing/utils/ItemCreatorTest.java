@@ -27,11 +27,15 @@ import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockito.MockedStatic;
 
 import net.tfminecraft.dowsing.Cache;
+import net.tfminecraft.dowsing.Texts;
 import net.tfminecraft.dowsing.objects.Level;
 import net.tfminecraft.dowsing.objects.Node;
 import net.tfminecraft.dowsing.objects.NodeType;
 import net.tfminecraft.dowsing.objects.ProductionMethod;
+import net.tfminecraft.dowsing.testsupport.Said;
+import net.kyori.adventure.text.Component;
 import net.tfminecraft.tlibs.TLibs;
+import net.tfminecraft.tlibs.feedback.Arg;
 import net.tfminecraft.tlibs.objects.api.ItemAPI;
 
 @SuppressWarnings("deprecation")
@@ -121,13 +125,13 @@ class ItemCreatorTest {
         ItemStack result = creator.createMenuItem(config, List.of("yield(2)"), List.of("v.STONE(2)"), "basic_fuel");
         assertEquals(Material.DIAMOND, result.getType()); assertEquals("Advanced", result.getItemMeta().getDisplayName());
         assertEquals(123, result.getItemMeta().getCustomModelData());
-        List<String> lore = result.getItemMeta().getLore();
-        assertTrue(lore.contains("§eBase Yield: §a+2")); assertTrue(lore.contains("§7Cost:"));
-        assertTrue(lore.contains("§fSTONE x2")); assertTrue(lore.stream().anyMatch(s -> s.contains("Requires at least")));
-        assertTrue(lore.contains("§cEfficiency: §4-5.0%"));
+        List<String> lore = Said.lore(result);
+        assertTrue(lore.contains("Base Yield: +2")); assertTrue(lore.contains("Cost:"));
+        assertTrue(lore.contains("STONE x2")); assertTrue(lore.stream().anyMatch(s -> s.contains("Requires at least")));
+        assertTrue(lore.contains("Efficiency: -5.0%"));
         Cache.efficiencyLossPM = 0;
         ItemStack fallback = creator.createMenuItem(yaml("material: missing\nname: Basic\n"), List.of(), List.of(), "none");
-        assertEquals(Material.DIRT, fallback.getType()); assertEquals(List.of("§7No Effects", "§7No Cost"), fallback.getItemMeta().getLore());
+        assertEquals(Material.DIRT, fallback.getType()); assertEquals(List.of("No Effects", "No Cost"), Said.lore(fallback));
     }
 
     @Test
@@ -147,102 +151,96 @@ class ItemCreatorTest {
         when(pm.getEffects()).thenReturn(List.of("yield(3)", "extraction(2)"));
         when(pm.getInputs()).thenReturn(List.of("v.STONE(2)")); when(pm.getPrerequisite()).thenReturn("basic_fuel");
         when(node.getNaturalYield()).thenReturn(0);
-        List<String> lore = creator.updateMenuItem(node, pm).getItemMeta().getLore();
-        assertTrue(lore.contains("§eBase Yield: §a+3")); assertFalse(lore.stream().anyMatch(s -> s.contains("Extraction")));
-        assertTrue(lore.contains("§fSTONE x6")); assertTrue(lore.contains("§7Requires at least: §fBasic Fuel"));
+        List<String> lore = Said.lore(creator.updateMenuItem(node, pm));
+        assertTrue(lore.contains("Base Yield: +3")); assertFalse(lore.stream().anyMatch(s -> s.contains("Extraction")));
+        assertTrue(lore.contains("STONE x6")); assertTrue(lore.contains("Requires at least: Basic Fuel"));
         when(pm.getEffects()).thenReturn(List.of()); when(pm.getInputs()).thenReturn(List.of()); when(pm.getPrerequisite()).thenReturn("none");
-        assertEquals(List.of("§7No Effects", "§7No Cost"), creator.updateMenuItem(node, pm).getItemMeta().getLore());
+        assertEquals(List.of("No Effects", "No Cost"), Said.lore(creator.updateMenuItem(node, pm)));
     }
 
     @Test
     void typeAndNaturalYieldItemsDescribeTheCurrentNode() {
         when(node.getCompleteDrop()).thenReturn(Map.of("Nothing", 1.0, "named", 3.0));
-        List<String> lore = creator.createTypeItemNode(node, type, true).getItemMeta().getLore();
-        assertTrue(lore.contains("§eTime: §f1h ")); assertTrue(lore.contains("§eYield: §a5"));
-        assertTrue(lore.contains("§eTotal Upkeep: §f1.25d/day")); assertTrue(lore.stream().anyMatch(s -> s.contains("75.0%")));
-        assertTrue(lore.contains("§cEfficiency: §4-40.0%"));
+        List<String> lore = Said.lore(creator.createTypeItemNode(node, type, true));
+        assertTrue(lore.contains("Time: 1h")); assertTrue(lore.contains("Yield: 5"));
+        assertTrue(lore.contains("Total Upkeep: 1.25d/day")); assertTrue(lore.stream().anyMatch(s -> s.contains("75.0%")));
+        assertTrue(lore.contains("Efficiency: -40.0%"));
         when(node.getModifiedTime()).thenReturn(30);
-        assertTrue(creator.createTypeItemNode(node, type, false).getItemMeta().getLore().getFirst().contains("from 1h"));
+        assertTrue(Said.lore(creator.createTypeItemNode(node, type, false)).getFirst().contains("from 1h"));
         ItemStack natural = creator.createNaturalYieldItem(node);
-        assertEquals(Material.EMERALD, natural.getType()); assertTrue(natural.getItemMeta().getDisplayName().contains("natural yield of §e4"));
-        assertTrue(natural.getItemMeta().getLore().contains("§eCurrent Extraction: §f2 §7(max 4)"));
+        assertEquals(Material.EMERALD, natural.getType()); assertTrue(Said.name(natural).contains("natural yield of 4"));
+        assertTrue(Said.lore(natural).contains("Current Extraction: 2 (max 4)"));
     }
 
     @Test
     void equalLongCycleDurationsDoNotShowAFalseTimeChange() {
         when(node.getModifiedTime()).thenReturn(Integer.valueOf(300)); when(type.getTimer()).thenReturn(Integer.valueOf(300));
-        assertEquals("§eTime: §f5h ", creator.createTypeItemNode(node, type, false).getItemMeta().getLore().getFirst());
+        assertEquals("Time: 5h", Said.lore(creator.createTypeItemNode(node, type, false)).getFirst());
     }
 
     @Test
     void upgradeAndDowngradePreviewsIncludeEveryConfiguredEffectDirection() {
         levels.set(0, level(List.of("yield(2)", "yield_percent(10)", "time_modifier(-5)", "prestige(1)", "extraction(1)", "upkeep(2)", "other(1)")));
         levels.set(1, level(List.of("yield(3)", "yield_percent(20)", "time_modifier(-10)", "prestige(2)", "extraction(2)", "upkeep(3)", "other(2)")));
-        List<String> up = creator.getUpgradeDownGradeFormatted(node, "upgrade");
-        assertTrue(up.contains("§eBase Yield: §a2->3")); assertTrue(up.contains("§eYield: §a10%->20%"));
-        assertTrue(up.contains("§eTime Modifier: §a-5.0%->-10.0%")); assertTrue(up.contains("§9Prestige: §a1->2"));
-        assertTrue(up.contains("§eExtraction: §a1->2")); assertTrue(up.contains("§eUpkeep: §c2.0d->3.0d"));
+        List<Component> up = creator.getUpgradeDownGradeFormatted(node, "upgrade");
+        assertTrue(up.containsAll(line("base-yield", "better", "2->3"))); assertTrue(up.containsAll(line("yield", "better", "10%->20%")));
+        assertTrue(up.containsAll(line("time-modifier", "better", "-5.0%->-10.0%"))); assertTrue(up.containsAll(line("prestige", "better", "1->2")));
+        assertTrue(up.containsAll(line("extraction", "better", "1->2"))); assertTrue(up.containsAll(line("upkeep", "worse", "2.0d->3.0d")));
         when(node.getLevel()).thenReturn(2);
-        List<String> down = creator.getUpgradeDownGradeFormatted(node, "downgrade");
-        assertTrue(down.contains("§eYield: §c20%->10%")); assertTrue(down.contains("§eTime Modifier: §c-10.0%->-5.0%"));
-        List<String> unchanged = creator.getUpgradeDownGradeFormatted(node, "upgrade");
-        assertTrue(unchanged.contains("§eYield: §f20%")); assertTrue(unchanged.contains("§eTime Modifier: §f-10.0%"));
+        List<Component> down = creator.getUpgradeDownGradeFormatted(node, "downgrade");
+        assertTrue(down.containsAll(line("yield", "worse", "20%->10%"))); assertTrue(down.containsAll(line("time-modifier", "worse", "-10.0%->-5.0%")));
+        List<Component> unchanged = creator.getUpgradeDownGradeFormatted(node, "upgrade");
+        assertTrue(unchanged.containsAll(line("yield", "same", "20%"))); assertTrue(unchanged.containsAll(line("time-modifier", "same", "-10.0%")));
         when(node.getLevel()).thenReturn(1); when(node.getNaturalYield()).thenReturn(0);
-        assertFalse(creator.getUpgradeDownGradeFormatted(node, "downgrade").stream().anyMatch(s -> s.contains("Extraction")));
+        assertFalse(Said.plain(creator.getUpgradeDownGradeFormatted(node, "downgrade")).stream().anyMatch(s -> s.contains("Extraction")));
         levels.set(0, level(List.of())); levels.set(1, level(List.of()));
-        assertEquals(List.of("§eBase Yield: §f0", "§eTime Modifier: §f0.0%"), creator.getUpgradeDownGradeFormatted(node, "other"));
+        assertEquals(List.of("Base Yield: 0", "Time Modifier: 0.0%"), Said.plain(creator.getUpgradeDownGradeFormatted(node, "other")));
     }
 
     @Test
-    void numericComparisonHelpersColorEachDirectionAndRecognizeEqualLargeValues() {
-        assertEquals("Value: §f1", creator.oldNewInteger(1, 1, "Value", false));
-        assertEquals("Value: §a1->2", creator.oldNewInteger(1, 2, "Value", false));
-        assertEquals("Value: §c1->2", creator.oldNewInteger(1, 2, "Value", true));
-        assertEquals("Value: §c2->1", creator.oldNewInteger(2, 1, "Value", false));
-        assertEquals("Value: §a2->1", creator.oldNewInteger(2, 1, "Value", true));
-        assertEquals("Value: §f1.0", creator.oldNewUpkeep(1.0, 1.0, "Value", false));
-        assertEquals("Value: §a1.0d->2.0d", creator.oldNewUpkeep(1.0, 2.0, "Value", false));
-        assertEquals("Value: §c1.0d->2.0d", creator.oldNewUpkeep(1.0, 2.0, "Value", true));
-        assertEquals("Value: §c2.0d->1.0d", creator.oldNewUpkeep(2.0, 1.0, "Value", false));
-        assertEquals("Value: §a2.0d->1.0d", creator.oldNewUpkeep(2.0, 1.0, "Value", true));
-        assertEquals("Value: §f300", creator.oldNewInteger(Integer.valueOf(300), Integer.valueOf(300), "Value", false));
+    void comparisonsColorEachDirectionAndRecognizeEqualLargeValues() {
+        assertEquals(line("base-yield", "same", "1"), creator.compare("stats.base-yield", 1, 1, "1", "1", true));
+        assertEquals(line("base-yield", "better", "1->2"), creator.compare("stats.base-yield", 1, 2, "1", "2", true));
+        assertEquals(line("base-yield", "worse", "2->1"), creator.compare("stats.base-yield", 2, 1, "2", "1", true));
+        assertEquals(line("upkeep", "worse", "1.0d->2.0d"), creator.compare("stats.upkeep", 1, 2, "1.0d", "2.0d", false));
+        assertEquals(line("upkeep", "better", "2.0d->1.0d"), creator.compare("stats.upkeep", 2, 1, "2.0d", "1.0d", false));
+        assertEquals(line("base-yield", "same", "300"), creator.compare("stats.base-yield", Integer.valueOf(300), Integer.valueOf(300), "300", "300", true));
     }
 
     @Test
     void formattingHandlesTimesPercentagesDropsAndCosts() {
-        assertEquals("0m", creator.formatTime(0)); assertEquals("5m ", creator.formatTime(5));
-        assertEquals("1h ", creator.formatTime(60)); assertEquals("2h 5m ", creator.formatTime(125));
+        assertEquals("0m", creator.formatTime(0)); assertEquals("5m", creator.formatTime(5));
+        assertEquals("1h", creator.formatTime(60)); assertEquals("2h 5m", creator.formatTime(125));
         assertEquals("+2.0", creator.formatTimeModifier(2.0)); assertEquals("-2.0", creator.formatTimeModifier(-2.0));
         assertEquals("0", creator.formatYieldPercent(null)); assertEquals("2", creator.formatYieldPercent(2.0));
         assertEquals("2.5", creator.formatYieldPercent(2.5));
-        assertEquals("§fNothing§f 25.0%", creator.getFormattedDrop("Nothing", 1.0, 4.0));
-        assertEquals("§fGem§f 75.0%", creator.getFormattedDrop("named", 3.0, 4.0));
-        assertEquals("§fSTONE§f x6", creator.getFormattedCost("v.STONE(2)", 3));
-        assertEquals("bad", creator.getFormattedCost("bad", 1));
+        assertEquals(List.of("Nothing 25.0%"), Said.plain(creator.getFormattedDrop("Nothing", 1.0, 4.0)));
+        assertEquals(List.of("Gem 75.0%"), Said.plain(creator.getFormattedDrop("named", 3.0, 4.0)));
+        assertEquals(List.of("STONE x6"), Said.plain(creator.getFormattedCost("v.STONE(2)", 3)));
+        assertEquals(List.of("bad"), Said.plain(creator.getFormattedCost("bad", 1)));
     }
 
     @Test
     void formattingCoversEveryEffectAndBothPositiveAndNegativeModifiers() {
-        Map<String, String> cases = Map.ofEntries(
-                Map.entry("add_drop(Nothing,2)", "§eAdded Drop: §fNothing §7(Weight: 2.0)"),
-                Map.entry("add_drop(named,2)", "§eAdded Drop: §fGem §7(Weight: 2.0)"),
-                Map.entry("add_drop(bad)", "add_drop(bad)"),
-                Map.entry("time_modifier(5)", "§eTime Modifier: §c+5.0%"),
-                Map.entry("time_modifier(-5)", "§eTime Modifier: §a-5.0%"),
-                Map.entry("yield(2)", "§eBase Yield: §a+2"), Map.entry("yield(-2)", "§eBase Yield: §c-2"),
-                Map.entry("yield_percent(2.5)", "§eYield: §a+2.5%"), Map.entry("yield_percent(-2)", "§eYield: §c-2%"),
-                Map.entry("max_yield(1)", "§eMax Yield: §f1"),
-                Map.entry("prestige(2)", "§9Prestige: §f+2"), Map.entry("prestige(-2)", "§9Prestige: §c-2"),
-                Map.entry("extraction(2)", "§eExtraction: §f+2"), Map.entry("extraction(-2)", "§eExtraction: §c-2"),
-                Map.entry("upkeep(1.234)", "§eUpkeep: §f1.23d"), Map.entry("other(2)", "other(2)"));
+        Map<String, List<Component>> cases = Map.ofEntries(
+                Map.entry("time_modifier(5)", line("time-modifier", "worse", "+5.0%")), Map.entry("time_modifier(-5)", line("time-modifier", "better", "-5.0%")),
+                Map.entry("yield(2)", line("base-yield", "better", "+2")), Map.entry("yield(-2)", line("base-yield", "worse", "-2")),
+                Map.entry("yield_percent(2.5)", line("yield", "better", "+2.5%")), Map.entry("yield_percent(-2)", line("yield", "worse", "-2%")),
+                Map.entry("max_yield(1)", line("max-yield", "same", "1")),
+                Map.entry("prestige(2)", line("prestige", "same", "+2")), Map.entry("prestige(-2)", line("prestige", "worse", "-2")),
+                Map.entry("extraction(2)", line("extraction", "same", "+2")), Map.entry("extraction(-2)", line("extraction", "worse", "-2")),
+                Map.entry("upkeep(1.234)", line("upkeep", "same", "1.23d")));
         cases.forEach((effect, expected) -> assertEquals(expected, creator.getFormattedEffect(effect), effect));
+        Map.of("add_drop(Nothing,2)", "Added Drop: Nothing (Weight: 2.0)", "add_drop(named,2)", "Added Drop: Gem (Weight: 2.0)",
+                "add_drop(bad)", "add_drop(bad)", "other(2)", "other(2)")
+                .forEach((effect, expected) -> assertEquals(List.of(expected), Said.plain(creator.getFormattedEffect(effect)), effect));
     }
 
     @Test
     void fractionalPrestigeAcceptedByProductionAlsoWorksInItsMenuAndUpgradePreview() {
-        assertEquals("§9Prestige: §f+0.5", creator.getFormattedEffect("prestige(0.5)"));
+        assertEquals(line("prestige", "same", "+0.5"), creator.getFormattedEffect("prestige(0.5)"));
         levels.set(0, level(List.of("prestige(0.5)"))); levels.set(1, level(List.of("prestige(1.25)")));
-        assertTrue(creator.getUpgradeDownGradeFormatted(node, "upgrade").stream().anyMatch(s -> s.contains("0.5->1.25")));
+        assertTrue(Said.plain(creator.getUpgradeDownGradeFormatted(node, "upgrade")).stream().anyMatch(s -> s.contains("0.5->1.25")));
     }
 
     @Test
@@ -259,6 +257,11 @@ class ItemCreatorTest {
         }
     }
 
+    /** A line of the menu with its value in the colour for better, worse or neither. */
+    private static List<Component> line(String key, String tone, String value) {
+        List<Component> line = Texts.lore("stats." + key, Texts.part("value", "stats." + tone, Arg.text("value", value)));
+        assertEquals(1, line.size()); assertTrue(Said.plain(line).getFirst().endsWith(": " + value)); return line;
+    }
     private static Level level(List<String> effects) { Level level = mock(Level.class); when(level.getEffects()).thenReturn(effects); return level; }
     private static YamlConfiguration yaml(String text) throws Exception { YamlConfiguration config = new YamlConfiguration(); config.loadFromString(text); return config; }
     private static ItemStack named(Material material, String name) {

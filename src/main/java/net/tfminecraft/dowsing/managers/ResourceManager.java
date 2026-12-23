@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Collection;
 
-import org.bukkit.ChatColor;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -16,10 +15,13 @@ import org.bukkit.inventory.ItemStack;
 
 import dev.lone.itemsadder.api.CustomFurniture;
 import io.lumine.mythic.lib.api.item.NBTItem;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.tfminecraft.dowsing.Cache;
+import net.tfminecraft.dowsing.Texts;
 import net.tfminecraft.dowsing.utils.Database;
+import net.tfminecraft.tlibs.feedback.Arg;
 
-@SuppressWarnings("deprecation") // Preserve the plugin's legacy section-color output.
 public class ResourceManager implements Listener{
 	Database db = new Database();
 	public HashMap<Player, Long> cooldown = new HashMap<>();
@@ -40,20 +42,21 @@ public class ResourceManager implements Listener{
 		String dowsingId = Cache.dowsingStick.split("\\.")[1];
 		if(!(nbt.getType().equalsIgnoreCase(dowsingType) && nbt.getString("MMOITEMS_ITEM_ID").equalsIgnoreCase(dowsingId))) return;
 		if(!Cache.naturalYieldEnabled) {
-			p.sendMessage("§cYour dowsing stick does not stir.");
+			Texts.send(p, "dowsing.no-stir");
 			return;
 		}
 		if(db.hasResource(p.getLocation().getChunk())) {
 			String resource = db.getResource(p.getLocation().getChunk()).split("\\.")[0];
 			Integer yield = Integer.parseInt(db.getResource(p.getLocation().getChunk()).split("\\.")[1]);
-			String color = "DARK_RED";
-			if(yield > 1) color = "RED";
-			if(yield > 3) color = "YELLOW";
-			if(yield > 5) color = "GREEN";
-			if(yield > 7) color = "DARK_GREEN";
-			p.sendMessage("§fThis land holds §e"+resource.replace("_", " ")+"§f, with a yield of "+ChatColor.valueOf(color) + yield);
+			NamedTextColor color = NamedTextColor.DARK_RED;
+			if(yield > 1) color = NamedTextColor.RED;
+			if(yield > 3) color = NamedTextColor.YELLOW;
+			if(yield > 5) color = NamedTextColor.GREEN;
+			if(yield > 7) color = NamedTextColor.DARK_GREEN;
+			Texts.send(p, "dowsing.found", Arg.text("resource", resource.replace("_", " ")),
+					Arg.component("yield", Component.text(yield, color)));
 		} else {
-			p.sendMessage("§7Nothing found here");
+			Texts.send(p, "dowsing.nothing");
 		}
 	}
 	public Boolean clickedIsFurniture( Block b, String station) {

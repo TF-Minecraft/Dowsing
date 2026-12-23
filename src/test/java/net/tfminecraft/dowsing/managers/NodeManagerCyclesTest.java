@@ -642,10 +642,11 @@ class NodeManagerCyclesTest {
             when(node.getIsActive()).thenReturn(true); when(node.getCycleTime()).thenReturn(1);
             cycles.bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(f.player));
             InventoryView view = mock(InventoryView.class); when(f.player.getOpenInventory()).thenReturn(view);
-            when(view.getTopInventory()).thenReturn(f.inventory); when(view.getTitle()).thenReturn("§7Iron Node");
+            when(view.getTopInventory()).thenReturn(f.inventory); f.show(f.inventory, NodeMenu.Kind.NODE);
             f.manager.currentNode.put(f.player, node); cycles.tasks.get(1200L).run();
             verify(f.lastInventory()).updateNodeView(f.player, node, f.inventory);
-            when(view.getTitle()).thenReturn("other"); cycles.tasks.get(1200L).run();
+            f.show(f.inventory, NodeMenu.Kind.TYPE); cycles.tasks.get(1200L).run();
+            f.show(f.inventory, null); cycles.tasks.get(1200L).run();
             verify(f.lastInventory(), never()).updateNodeView(any(), any(), any());
             when(view.getTopInventory()).thenReturn(null); cycles.tasks.get(1200L).run();
             verify(f.lastInventory(), never()).updateNodeView(any(), any(), any());

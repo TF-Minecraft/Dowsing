@@ -7,7 +7,11 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import net.tfminecraft.dowsing.*;
+import net.tfminecraft.dowsing.testsupport.Said;
 import net.tfminecraft.dowsing.utils.*;
+import net.tfminecraft.tlibs.feedback.*;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.command.*;
@@ -37,8 +41,9 @@ class CommandAndResourceTest {
     @Test void incompleteCommandsReturnUsageWithoutThrowing(){
         assertNotNull(new Permissions());
         CommandManager manager=new CommandManager(); manager.db=db;
-        for(String[] args:List.of(new String[0],new String[]{"createresource"},new String[]{"createresource","id"},new String[]{"createresource","id","iron"},new String[]{"deleteresource"})) {
-            assertFalse(run(manager,player,args));
+        for(String[] args:List.of(new String[0],new String[]{"createresource"},new String[]{"createresource","id"},new String[]{"createresource","id","iron"},new String[]{"deleteresource"},new String[]{"unknown"})) {
+            // True, or the server adds its own usage line.
+            Said.forget();assertTrue(run(manager,player,args));Said.said(player,"Usage: /dowsing "+(args.length==0||args[0].equals("unknown")?"<reload|":args[0]+" <id>"));
         }
         verifyNoInteractions(db);
     }
@@ -46,7 +51,7 @@ class CommandAndResourceTest {
         CommandManager manager=new CommandManager(); manager.db=db;
         when(command.getName()).thenReturn("other"); assertFalse(run(manager,player));
         when(command.getName()).thenReturn("dowsing"); when(player.hasPermission(Permissions.Permission_Admin)).thenReturn(false);
-        run(manager,player); verify(player).sendMessage(contains("do not have access"));
+        run(manager,player); Said.said(player,"do not have access");
         when(player.hasPermission(Permissions.Permission_Admin)).thenReturn(true);
         CommandSender console=mock(CommandSender.class); when(console.hasPermission(Permissions.Permission_Admin)).thenReturn(true);
         try(var javaPlugin=mockStatic(JavaPlugin.class)){
@@ -54,11 +59,11 @@ class CommandAndResourceTest {
             run(manager,player,"reload"); verify(DowsingMain.plugin).reloadConfigPCommand(player);
             run(manager,console,"reload"); verify(DowsingMain.plugin).reloadConfigCommand();
         }
-        run(manager,console,"createresource"); run(manager,player,"unknown");
-        run(manager,player,"createresource","iron","iron_ore","3"); verify(db).saveResource("iron","Chunk","iron_ore.3");
+        run(manager,console,"createresource"); Said.said(console,"Usage: /dowsing <reload|"); Said.forget();
+        run(manager,player,"createresource","iron","iron_ore","3"); verify(db).saveResource("iron","Chunk","iron_ore.3"); assertEquals(List.of("Resource saved."),Said.to(player)); Said.forget();
         doThrow(new IOException("write failed")).when(db).saveResource("fail","Chunk","iron.1");
-        assertDoesNotThrow(()->run(manager,player,"createresource","fail","iron","1"));
-        run(manager,player,"deleteresource","iron"); verify(db).removeResource("iron");
+        assertDoesNotThrow(()->run(manager,player,"createresource","fail","iron","1")); Said.nothing(player);
+        run(manager,player,"deleteresource","iron"); verify(db).removeResource("iron"); assertEquals(List.of("Resource deleted."),Said.to(player));
     }
     @Test void completionHandlesZeroArgumentsAndMissingResourceDirectory() throws Exception {
         TabCompletion tabs=new TabCompletion();
@@ -128,11 +133,11 @@ class CommandAndResourceTest {
             manager.cooldown.put(player,0L); manager.dowsingEvent(event(Action.RIGHT_CLICK_BLOCK)); verify(nbt).hasType();
             when(nbt.hasType()).thenReturn(true); when(nbt.getType()).thenReturn("OTHER"); manager.cooldown.clear(); manager.dowsingEvent(event(Action.RIGHT_CLICK_AIR));
             when(nbt.getType()).thenReturn("TOOL"); when(nbt.getString("MMOITEMS_ITEM_ID")).thenReturn("wrong"); manager.cooldown.clear(); manager.dowsingEvent(event(Action.RIGHT_CLICK_AIR));
-            when(nbt.getString("MMOITEMS_ITEM_ID")).thenReturn("DOWSER"); Cache.naturalYieldEnabled=false; manager.cooldown.clear(); manager.dowsingEvent(event(Action.RIGHT_CLICK_AIR)); verify(player).sendMessage(contains("does not stir"));
-            Cache.naturalYieldEnabled=true; manager.cooldown.clear(); manager.dowsingEvent(event(Action.RIGHT_CLICK_AIR)); verify(player).sendMessage("§7Nothing found here");
+            when(nbt.getString("MMOITEMS_ITEM_ID")).thenReturn("DOWSER"); Cache.naturalYieldEnabled=false; manager.cooldown.clear(); manager.dowsingEvent(event(Action.RIGHT_CLICK_AIR)); assertEquals(List.of("Your dowsing stick does not stir"),Said.to(player)); Said.forget();
+            Cache.naturalYieldEnabled=true; manager.cooldown.clear(); manager.dowsingEvent(event(Action.RIGHT_CLICK_AIR)); assertEquals(List.of("Nothing found here"),Said.to(player));
             when(db.hasResource(any())).thenReturn(true);
-            int[] yields={1,2,4,6,8}; String[] colors={"§4","§c","§e","§a","§2"};
-            for(int i=0;i<yields.length;i++){when(db.getResource(any())).thenReturn("iron_ore."+yields[i]);manager.cooldown.clear();manager.dowsingEvent(event(Action.RIGHT_CLICK_AIR));verify(player).sendMessage("§fThis land holds §eiron ore§f, with a yield of "+colors[i]+yields[i]);}
+            int[] yields={1,2,4,6,8}; NamedTextColor[] colors={NamedTextColor.DARK_RED,NamedTextColor.RED,NamedTextColor.YELLOW,NamedTextColor.GREEN,NamedTextColor.DARK_GREEN};
+            for(int i=0;i<yields.length;i++){when(db.getResource(any())).thenReturn("iron_ore."+yields[i]);manager.cooldown.clear();Said.forget();manager.dowsingEvent(event(Action.RIGHT_CLICK_AIR));assertEquals(List.of("This land holds iron ore, with a yield of "+yields[i]),Said.to(player));assertTrue(Said.shows(player,Component.text(yields[i],colors[i])),"yield "+yields[i]);}
         } finally {Cache.dowsingStick=previousStick;Cache.naturalYieldEnabled=previousEnabled;}
     }
     PlayerInteractEvent event(Action action){PlayerInteractEvent e=mock(PlayerInteractEvent.class);when(e.getPlayer()).thenReturn(player);when(e.getAction()).thenReturn(action);return e;}

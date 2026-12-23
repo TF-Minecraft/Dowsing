@@ -18,7 +18,9 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
+import net.tfminecraft.dowsing.Texts;
 import net.tfminecraft.dowsing.objects.Node;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public class ItemDropper {
 	private static final Set<String> unavailableRewardsLogged = new HashSet<>();
@@ -153,9 +155,9 @@ public class ItemDropper {
 		String where = hopper.getX() + ", " + hopper.getY() + ", " + hopper.getZ();
 		String count = spilled + (spilled == 1 ? " item" : " items");
 		warning.accept("[Dowsing] Node " + n.getId() + " spilled " + count + " past its full hopper at " + where);
-		n.notifyGuild("§cThe hopper on your " + n.getBlock().getResource() + " node at " + where + " is full. "
-				+ count + " spilled on top of it and may be lost.");
-		n.notifyGuild("§7Have the hopper feed into a chest or barrel so the output has room.");
+		n.notifyGuild(spilled == 1 ? "node.spilled-one" : "node.spilled",
+				Texts.name("resource", n.getBlock().getResource()), Arg.text("place", where), Arg.text("count", spilled));
+		n.notifyGuild("node.hopper-tip");
 	}
 	public void dropItem(Location loc, String path, Boolean noV) {
 		ItemCreator ic = new ItemCreator();

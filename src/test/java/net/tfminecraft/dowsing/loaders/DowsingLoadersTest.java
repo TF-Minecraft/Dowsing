@@ -146,15 +146,13 @@ class DowsingLoadersTest {
         assertEquals(1, TypeLoader.getNodeTypes().size()); assertEquals(3, BlockLoader.getNodeBlocks().size());
         ProductionMethod method = PMLoader.getByString("BASIC");
         assertNotNull(method); assertNotSame(PMLoader.getPMs().getFirst(), method);
-        assertEquals("basic", PMLoader.getByItemName("FUEL").getId());
-        assertNull(PMLoader.getByString("absent")); assertNull(PMLoader.getByItemName("absent"));
+        assertNull(PMLoader.getByString("absent"));
         NodeSlot slot = SlotLoader.getByString("FUEL");
         assertEquals("basic", slot.getActivePm().getId()); assertNotSame(SlotLoader.getNodeSlots().getFirst(), slot);
         assertNull(SlotLoader.getByString("absent"));
         NodeType type = TypeLoader.getByString("MINE");
         assertEquals("mine", type.getId()); assertNotSame(TypeLoader.getNodeTypes().getFirst(), type);
-        assertEquals("mine", TypeLoader.getByItemName("MINE").getId());
-        assertNull(TypeLoader.getByString("absent")); assertNull(TypeLoader.getByItemName("absent"));
+        assertNull(TypeLoader.getByString("absent"));
         NodeBlock block = BlockLoader.getByString("IRON");
         assertEquals("iron", block.getId()); assertNotSame(BlockLoader.getNodeBlocks().get(2), block);
         assertEquals("iron", BlockLoader.getByBlock(Material.IRON_BLOCK).getId());
@@ -164,16 +162,6 @@ class DowsingLoadersTest {
         PMLoader.clear(); SlotLoader.clear(); TypeLoader.clear(); BlockLoader.clear();
         assertTrue(PMLoader.getPMs().isEmpty()); assertTrue(SlotLoader.getNodeSlots().isEmpty());
         assertTrue(TypeLoader.getNodeTypes().isEmpty()); assertTrue(BlockLoader.getNodeBlocks().isEmpty());
-    }
-
-    @Test
-    void productionMethodLookupSkipsUnavailableMenuItems() throws Exception {
-        loadDefinitions();
-        ProductionMethod missing = new ProductionMethod("unavailable", yaml("item: {}\n"));
-        missing.setMenuItem(null);
-        PMLoader.getPMs().addFirst(missing);
-        assertEquals("basic", PMLoader.getByItemName("Fuel").getId());
-        verify(logger).info("[Dowsing] unavailable has no menu item");
     }
 
     @Test

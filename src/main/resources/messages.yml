@@ -1,0 +1,323 @@
+# Every text Dowsing shows to players and staff. Keys and placeholders in {braces} must stay.
+# A text set to "" is not shown, except the ones marked "always shown", which fall back to this file.
+# Names of resources, node types, production methods and items come from the other config files and keep the
+# colours they have there.
+
+# The dowsing stick.
+dowsing:
+  # The colour of {yield} shows how large it is: dark red, red, yellow, green, dark green. It is set by the plugin.
+  found:
+    type: info
+    text: "This land holds <val>{resource}</val>, with a yield of {yield}"
+  # Shown above the hotbar.
+  nothing:
+    type: denied
+    text: "<denied>Nothing found</denied><text> here"
+  no-stir:
+    type: denied
+    text: "<text>Your dowsing stick <denied>does not stir</denied>"
+
+# Placing, claiming and losing a node. A menu may be open or an item may be used up, so all of these are in chat.
+node:
+  created:
+    type: success
+    text: "Node created."
+  claimed:
+    type: success
+    text: "Node claimed."
+  set-claimable:
+    type: success
+    text: "The node can now be claimed."
+  land-taken:
+    type: error
+    sound: none
+    text: "There is already a node on this land!"
+  guild-needed:
+    type: error
+    sound: none
+    text: "You need to have a guild to use nodes!"
+  members-needed:
+    type: error
+    sound: none
+    text: "You need at least <val>{count}</val> active members in your guild to have a node!"
+  members-needed-to-claim:
+    type: error
+    sound: none
+    text: "You need at least <val>{count}</val> active members in your guild to claim this node!"
+  capacity-full:
+    type: error
+    sound: none
+    text: "Your guild has already filled its node capacity!"
+  leader-needed:
+    type: error
+    sound: none
+    text: "You must be a guild leader to claim an unclaimed node!"
+  # Always shown. "info", because the same "error" is not repeated within half a second and two nodes can be lost at once.
+  lost:
+    type: info
+    text: "<error>You lost control of the <val>{resource}</val> Node!"
+  broke:
+    type: error
+    sound: none
+    text: "The node had no guild, so it broke."
+  spilled:
+    type: warning
+    text: "The hopper on your <val>{resource}</val> node at <val>{place}</val> is full. <val>{count}</val> items spilled on top of it and may be lost."
+  spilled-one:
+    type: warning
+    text: "The hopper on your <val>{resource}</val> node at <val>{place}</val> is full. <val>1</val> item spilled on top of it and may be lost."
+  # Sent right after one of the two above.
+  hopper-tip:
+    type: tip
+    text: "Have the hopper feed into a chest or barrel so the output has room."
+
+# Refusals in the node menus. They are in chat, because a menu covers the text above the hotbar.
+change:
+  other-guild:
+    type: error
+    sound: none
+    text: "You cannot change another guild's node."
+  active-upgrade:
+    type: error
+    sound: none
+    text: "You cannot upgrade a node while it is active."
+  active-downgrade:
+    type: error
+    sound: none
+    text: "You cannot downgrade a node while it is active."
+  active-type:
+    type: error
+    sound: none
+    text: "You cannot change the type of a node while it is active."
+  active-method:
+    type: error
+    sound: none
+    text: "You cannot change production methods while the node is active."
+  active-delete:
+    type: error
+    sound: none
+    text: "You cannot delete a node while it is active."
+  method-needed:
+    type: error
+    sound: none
+    text: "This production method requires at least <val>{method}</val>."
+  # Followed by one line for each biome.
+  wrong-biome:
+    type: error
+    sound: none
+    text: "This node type can only be used in these biomes:"
+  biome:
+    type: list
+    text: "<bullet><val>{biome}"
+
+# The inputs of a stopped cycle. "needed" and "pending" are always shown.
+refund:
+  needed:
+    type: error
+    sound: none
+    text: "Restore the barrel and hopper, then click Retry Refund before changing this node."
+  pending:
+    type: error
+    sound: none
+    text: "Refund still pending. Restore the barrel and hopper, then retry."
+  done:
+    type: success
+    text: "Refund complete. The node remains inactive."
+
+# Upgrades and node capacity, paid from the guild bank.
+money:
+  no-bank:
+    type: error
+    sound: none
+    text: "The guild has no bank."
+  not-enough:
+    type: error
+    sound: none
+    text: "The guild bank does not have enough funds."
+  # Always shown.
+  pending:
+    type: error
+    sound: none
+    text: "The node payment is pending or unavailable. Try again shortly."
+  capacity-bought:
+    type: success
+    text: "Purchased <val>+1</val> node capacity."
+  capacity-maxed:
+    type: error
+    sound: none
+    text: "The maximum extra capacity is already purchased."
+  max-level:
+    type: error
+    sound: none
+    text: "The node is already at the highest level."
+  lowest-level:
+    type: error
+    sound: none
+    text: "The node cannot go below level 1."
+
+# Menu titles, which use the darker colours for light backgrounds, and buttons.
+# The buttons Back, Confirm and Cancel are shared by every plugin.
+menu:
+  node: "<accent>{resource} Node"
+  slot: "<accent>{resource} Node: {slot}"
+  types: "<accent>{resource} Node: Type"
+  confirm: "<accent>Confirm Action"
+  selected: "<success>Current"
+  transfer: "<accent>Transfer Node"
+  transfer-lore: |-
+    <hint>Click to make the node claimable
+    Any guild leader that interacts with
+    this node will claim it.
+  delete: "<error>Delete Node"
+  delete-lore: |-
+    Cannot be undone
+
+    <error>Only the node block is refunded
+    <error>All other items/upgrades are lost!
+  capacity: "<accent>Purchase Extra Capacity"
+  capacity-lore: |-
+    <success>+1 Node Capacity
+
+    Cost: <val>{cost}d
+  only-in: "<header>Only usable in:"
+  only-in-biome: "<bullet><val>{biome}"
+  natural-yield-here: "<success>Natural yield detected!"
+
+# The button with the owner.
+owner:
+  name: "Belongs to: <accent>{guild}"
+  leader: "Leader: <val>{leader}"
+  nodes-below: "Nodes: <success>{nodes}/{capacity}"
+  nodes-full: "Nodes: <warning>{nodes}/{capacity}"
+  nodes-over: "Nodes: <error>{nodes}/{capacity}"
+  multiplier: "Cost Multiplier: <val>{multiplier}"
+  increase: "Upgrade/Upkeep Cost Multiplier: <error>{percent}%"
+
+# The button that turns the node on and off.
+status:
+  inactive: "<error>Inactive"
+  active: "<success>Active"
+  # The colour of {efficiency} shows how high it is, in the same five colours as a dowsed yield.
+  active-lore: |-
+    Time until next output: <val>{output}
+    Time until next input: <val>{input}
+
+    Efficiency: {efficiency}
+
+    <hint>Click to deactivate
+
+    <warning><bold>Warning!
+    <warning>Deactivating resets the current cycle!
+    <warning>The inputs of the current cycle will be refunded.
+    Upkeep is charged at each new day while active.
+  retry-refund: "<warning>Retry Refund"
+  retry-refund-lore: |-
+    Restore the barrel and hopper, then click to retry.
+    Refunds must finish before changing or activating this node.
+  # Why the node does not start, shown on the button.
+  no-barrel: "No barrel"
+  no-hopper: "No hopper"
+  no-resources: "Lacking resources"
+  no-bank: "No bank"
+  no-upkeep: "Lacking upkeep"
+  wrong-biome: "Wrong biome, change type"
+  method-needed: "{method} requires at least {needed}"
+  output-held: "Held output cannot be delivered yet"
+
+# The button with the last cycle.
+cycle:
+  name: "<accent>Last Cycle Result"
+  extracted: "<header>Extracted:"
+  nothing: "<val>Nothing"
+
+# The upgrade and downgrade buttons. Below each, the values from "stats" show what changes.
+level:
+  name: "Current Level: <val>{level}"
+  upgrade: "Upgrade to level {level}: <val>{cost}d"
+  highest: "<muted>Max level"
+  click-upgrade: "<hint>Click to upgrade"
+  downgrade: "Downgrade to level {level}"
+  refund: "Refunds: <val>{refund}d</val> ({percent}%)"
+  lowest: "<muted>Lowest level"
+  click-downgrade: "<hint>Click to downgrade"
+
+# Node types and production methods.
+stats:
+  # The colour of a value: an improvement, a drawback or neither. "change" is the value before and after.
+  better: "<success>{value}"
+  worse: "<error>{value}"
+  same: "<val>{value}"
+  change: "{old}->{new}"
+  time: "Time: <val>{time}"
+  time-changed: "Time: <val>{time}</val> <muted>(from {base})"
+  output: "Yield: <val>{yield}"
+  total-upkeep: "Total Upkeep: <val>{upkeep}d/day"
+  drops: "<header>Possible Drops:"
+  drop: "<val>{item} {chance}%"
+  no-effects: "<muted>No Effects"
+  cost: "<header>Cost:"
+  cost-item: "<val>{item} x{amount}"
+  no-cost: "<muted>No Cost"
+  method-needed: "Requires at least: <val>{method}"
+  efficiency-loss: "Efficiency: <error>-{percent}%"
+  added-drop: "Added Drop: <val>{item}</val> <muted>(Weight: {weight})"
+  base-yield: "Base Yield: {value}"
+  yield: "Yield: {value}"
+  max-yield: "Max Yield: {value}"
+  time-modifier: "Time Modifier: {value}"
+  prestige: "Prestige: {value}"
+  extraction: "Extraction: {value}"
+  upkeep: "Upkeep: {value}"
+  other: "{effect}"
+  # The name of an empty drop.
+  nothing: "Nothing"
+
+# Drops that give any artifact of a rarity or element.
+artifact:
+  random: "Random Artifact"
+  random-of: "Random {kind} Artifact"
+  exact: "{rarity} {element} Artifact"
+
+# The button about the natural yield of the land.
+land:
+  name: "This land has a natural yield of <val>{yield}</val> for <val>{resource}"
+  lore: |-
+    Bonuses will be applied depending on Extraction level
+    Current Extraction: <val>{extraction}</val> (max {yield})
+    Time Modifier per Extraction: <val>{time}%
+    <val>{needed}</val> Extraction per <val>1</val> Yield
+
+# Staff only.
+command:
+  no-permission:
+    type: error
+    sound: none
+    text: "You do not have access to this command!"
+  usage:
+    type: usage
+    text: "Usage: <accent>/dowsing <reload|createresource|deleteresource>"
+  usage-create:
+    type: usage
+    text: "Usage: <accent>/dowsing createresource <id> <material> <yield>"
+  usage-delete:
+    type: usage
+    text: "Usage: <accent>/dowsing deleteresource <id>"
+  resource-saved:
+    type: staff
+    text: "Resource saved."
+  resource-deleted:
+    type: staff
+    text: "Resource deleted."
+  reload-started:
+    type: staff
+    text: "Reloading plugin..."
+  reload-done:
+    type: staff
+    text: "Reloading complete!"
+  # Mistakes in the server's messages.yml, one line each.
+  problems:
+    type: staff
+    text: "<warning>messages.yml has <val>{count}</val> problem(s):"
+  problem:
+    type: staff
+    text: "<muted>{problem}"
